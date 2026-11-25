@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Artefato, type Fonte, type Resposta, type Sessao } from "./api";
-import { Artefatos } from "./Artefatos";
+import { Artefatos, PerguntarCtx } from "./Artefatos";
 import { Markdown } from "./Markdown";
 import { Altimetro, AtendimentoCard, FrotaCard, ProdutoCard } from "./Paineis";
 import { type Maquina, Regua } from "./Regua";
@@ -172,7 +172,11 @@ export function Chat({ sessao }: { sessao: Sessao }) {
             ) : (
               <article key={m.id} className="msg msg-bot">
                 <Markdown texto={m.texto} fontes={m.fontes} />
-                {m.artefatos && <Artefatos itens={m.artefatos} />}
+                {m.artefatos && (
+                  <PerguntarCtx.Provider value={etapa ? null : (q) => void enviar(q)}>
+                    <Artefatos itens={m.artefatos} />
+                  </PerguntarCtx.Provider>
+                )}
                 {m.fontes && m.fontes.some((f) => f.tipo === "conhecimento") && (
                   <details className="fontes">
                     <summary>Fontes consultadas</summary>

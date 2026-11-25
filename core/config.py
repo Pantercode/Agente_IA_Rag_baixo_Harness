@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     # Dono do banco: migrations, seed, dbt e rotas de escrita do app.
     database_url: str = "postgresql://altivo:altivo@localhost:5432/altivo"
     # Papel do agente: SELECT em analytics/knowledge; escrita só no schema agent.
-    agent_database_url: str = "postgresql://agent_runtime:agent_runtime@localhost:5432/altivo"
+    # Vazio = derivado de database_url trocando usuário/senha por agent_runtime (ver core/db.py).
+    agent_database_url: str | None = None
     agent_db_password: str = "agent_runtime"
 
     # --- Provedores de IA ----------------------------------------------------

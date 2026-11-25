@@ -123,7 +123,7 @@ export function ProdutoCard({ m, alvo }: { m: any | null; alvo: number | null })
         </div>
         <div>
           <dt>Capacidade</dt>
-          <dd>{m.capacidade_kg} kg</dd>
+          <dd>{m.categoria === "torre_iluminacao" ? "—" : `${m.capacidade_kg} kg`}</dd>
         </div>
         <div>
           <dt>Largura</dt>

@@ -16,7 +16,7 @@ No Docker, o build é servido por nginx em http://localhost:8080, que encaminha 
 | `Chat.tsx` | Layout em três colunas. Na esquerda: altímetro, régua e frota. No centro: a conversa com streaming. Na direita: produto e atendimento. A posição na fila atualiza a cada 10 s. |
 | `Paineis.tsx` | Dígitos em matriz de pontos, medidor circular, contagem regressiva até o contato do consultor, e os cards de produto, atendimento e frota. |
 | `Regua.tsx` | A régua de altura: marca a altura pedida e as barras das máquinas sugeridas. |
-| `Artefatos.tsx` | Componentes desenhados a partir do resultado das ferramentas: recomendação, orçamento, disponibilidade, comparativo, ficha, encaminhamento, seminovos, ocupação. |
+| `Artefatos.tsx` | Componentes desenhados a partir do resultado das ferramentas: vitrine, recomendação, orçamento, disponibilidade, comparativo, ficha, encaminhamento, seminovos, ocupação. Clicar na imagem ou no card de um produto pergunta "Me fale sobre o SKU" no chat (via `PerguntarCtx`). |
 | `Markdown.tsx` | Renderizador mínimo, sem `innerHTML`. Trata negrito, listas e as citações `[n]`. |
 | `Painel.tsx` | Painel comercial: KPIs, receita, ocupação, fila e equipe, ranking, qualidade e saúde do agente. |
 | `api.ts` | Cliente HTTP, leitor de SSE e formatadores. |

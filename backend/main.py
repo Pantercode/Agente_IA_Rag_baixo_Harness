@@ -8,10 +8,12 @@ from __future__ import annotations
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from agent import tracing
 from agent.service import AgentService
@@ -131,3 +133,11 @@ def demo_login(body: LoginDemoIn) -> TokenOut:
         nome = r["nome"]
     uid = body.usuario_id if body.papel in ("cliente", "vendedor") else None
     return TokenOut(token=emitir_token(body.papel, uid), papel=body.papel, usuario_id=uid, nome=nome)
+
+
+# ------------------------------------------------------------------ frontend
+# Em produção (imagem Docker) o React compilado fica em frontend/dist e é servido aqui,
+# no mesmo domínio da API. Montado por último para não sombrear as rotas /api.
+FRONT_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if FRONT_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONT_DIST, html=True), name="frontend")

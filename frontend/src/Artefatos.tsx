@@ -1,13 +1,23 @@
 // Componentes gerados a partir dos resultados das ferramentas do agente.
+import { createContext, useContext } from "react";
 import { type Artefato, brl, CATEGORIA, num } from "./api";
+
+/** Função que envia uma pergunta ao chat. O Chat fornece; as imagens usam para "clicar e detalhar". */
+export const PerguntarCtx = createContext<((pergunta: string) => void) | null>(null);
+
+export const perguntaDetalhe = (sku: string) => `Me fale sobre o ${sku}`;
 
 /** Foto real (imagem_url do catálogo) ou ilustração da categoria em /produtos. */
 export function imagemProduto(m: { imagem_url?: string | null; categoria: string }) {
   return m.imagem_url || `/produtos/${m.categoria}.svg`;
 }
 
-function Foto({ m, grande = false }: { m: any; grande?: boolean }) {
-  return (
+/** Carga, exceto para torre de iluminação (não transporta carga). */
+const carga = (m: any) => (m.categoria === "torre_iluminacao" ? null : `${m.capacidade_kg} kg`);
+
+function Foto({ m, grande = false, clicavel = true }: { m: any; grande?: boolean; clicavel?: boolean }) {
+  const perguntar = useContext(PerguntarCtx);
+  const img = (
     <img
       className={grande ? "foto foto-grande" : "foto"}
       src={imagemProduto(m)}
@@ -15,22 +25,41 @@ function Foto({ m, grande = false }: { m: any; grande?: boolean }) {
       loading="lazy"
     />
   );
+  if (!clicavel || !perguntar || !m.sku) return img;
+  return (
+    <button
+      type="button"
+      className="foto-botao"
+      onClick={() => perguntar(perguntaDetalhe(m.sku))}
+      aria-label={`Ver detalhes do ${m.sku}`}
+      title={`Ver detalhes do ${m.sku}`}
+    >
+      {img}
+    </button>
+  );
 }
 
 function Catalogo({ d }: { d: any }) {
+  const perguntar = useContext(PerguntarCtx);
   return (
     <div className="art">
-      <h5>{d.total} modelos</h5>
+      <h5>{d.total} modelos. Clique em um para ver os detalhes.</h5>
       <ul className="vitrine">
         {d.equipamentos.map((e: any) => (
           <li key={e.sku}>
-            <Foto m={e} />
-            <b>{e.sku}</b>
-            <span>{e.nome.replace(` ${e.sku}`, "")}</span>
-            <small>
-              {num(e.altura_trabalho_m)} m, {e.capacidade_kg} kg, {e.energia}
-            </small>
-            <small className="vitrine-preco">{brl(e.mensal)}/mês</small>
+            <button
+              type="button"
+              className="vitrine-card"
+              disabled={!perguntar}
+              onClick={() => perguntar?.(perguntaDetalhe(e.sku))}
+              aria-label={`Ver detalhes do ${e.sku}, ${e.nome}`}
+            >
+              <Foto m={e} clicavel={false} />
+              <b>{e.sku}</b>
+              <span>{e.nome.replace(` ${e.sku}`, "")}</span>
+              <small>{[`${num(e.altura_trabalho_m)} m`, carga(e), e.energia].filter(Boolean).join(", ")}</small>
+              <small className="vitrine-preco">{brl(e.mensal)}/mês</small>
+            </button>
           </li>
         ))}
       </ul>
@@ -56,7 +85,7 @@ function Recomendacao({ d }: { d: any }) {
             <div className="rec-specs">
               <span>{num(r.altura_trabalho_m)} m de trabalho</span>
               {r.alcance_horizontal_m > 0 && <span>{num(r.alcance_horizontal_m)} m de alcance</span>}
-              <span>{r.capacidade_kg} kg</span>
+              {carga(r) && <span>{carga(r)}</span>}
               <span>{num(r.largura_m, 2)} m de largura</span>
               <span>{r.energia}</span>
             </div>
@@ -182,7 +211,7 @@ function Detalhe({ d }: { d: any }) {
   return (
     <div className="art">
       <div className="detalhe-cab">
-        <Foto m={m} grande />
+        <Foto m={m} grande clicavel={false} />
         <div>
           <h5>
             {m.nome}, {CATEGORIA[m.categoria]}

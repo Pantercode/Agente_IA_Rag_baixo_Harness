@@ -1,7 +1,10 @@
 name: altivo
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      EXTRAS: dev,evals      # pytest, ruff e Ragas só no ambiente local
   image: altivo-app:latest   # api e migrate compartilham a mesma imagem
   env_file: .env
   environment:

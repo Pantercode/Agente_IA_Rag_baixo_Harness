@@ -107,11 +107,22 @@ export const api = {
   },
 };
 
-export const brl = (v: number | null | undefined) =>
-  v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+// A API serializa NUMERIC do Postgres como texto ("3280.00"): sempre converter antes de formatar.
+const numero = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
-export const num = (v: number | null | undefined, casas = 1) =>
-  v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: casas });
+export const brl = (v: number | string | null | undefined) => {
+  const n = numero(v);
+  return n == null ? "—" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+};
+
+export const num = (v: number | string | null | undefined, casas = 1) => {
+  const n = numero(v);
+  return n == null ? "—" : n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
+};
 
 export const CATEGORIA: Record<string, string> = {
   tesoura: "Tesoura",

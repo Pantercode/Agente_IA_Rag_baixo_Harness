@@ -244,7 +244,16 @@ h1, h2, h4, h5 { font-family: var(--cond); font-weight: 600; letter-spacing: 0.0
 .fatos dt::first-letter { text-transform: uppercase; }
 .fatos dd { margin: 0; font-size: 0.88rem; }
 .vitrine { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.7rem; }
-.vitrine li { display: flex; flex-direction: column; gap: 0.1rem; border: 1px solid var(--borda); border-radius: var(--raio-m); padding: 0.5rem; background: rgba(0, 0, 0, 0.15); }
+.vitrine li { display: flex; }
+.vitrine-card {
+  flex: 1; display: flex; flex-direction: column; gap: 0.1rem; text-align: left; cursor: pointer;
+  border: 1px solid var(--borda); border-radius: var(--raio-m); padding: 0.5rem; background: rgba(0, 0, 0, 0.15);
+  transition: border-color 0.15s, transform 0.15s;
+}
+.vitrine-card:hover:not(:disabled) { border-color: var(--sinal); transform: translateY(-2px); }
+.vitrine-card:disabled { cursor: progress; opacity: 0.75; }
+.foto-botao { padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--raio-s); display: block; }
+.foto-botao:hover .foto { outline: 2px solid var(--sinal); outline-offset: 2px; }
 .vitrine .foto { width: 100%; margin-bottom: 0.35rem; }
 .vitrine b { font: 700 1.05rem var(--cond); }
 .vitrine span { font-size: 0.84rem; }

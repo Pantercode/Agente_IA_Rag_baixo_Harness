@@ -17,5 +17,5 @@ models:
     marts:
       +materialized: table
       +schema: analytics
-      +grants:
-        select: ["agent_runtime"]
+      # O SELECT do papel agent_runtime vem dos default privileges da migration 005,
+      # que valem para toda tabela que o dbt recria em analytics.

@@ -8,5 +8,6 @@ altivo:
       user: "{{ env_var('DBT_USER', 'altivo') }}"
       password: "{{ env_var('DBT_PASSWORD', 'altivo') }}"
       dbname: "{{ env_var('DBT_DBNAME', 'altivo') }}"
+      sslmode: "{{ env_var('DBT_SSLMODE', 'prefer') }}"
       schema: analytics
       threads: 4

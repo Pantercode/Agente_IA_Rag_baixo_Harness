@@ -215,11 +215,9 @@ class DemoLLM:
             eqs = d.get("equipamentos") or []
             if not eqs:
                 return "Não encontrei equipamentos com esse filtro."
-            linhas = [f"- **{e['sku']}** {e['nome']}: {_num(e['altura_trabalho_m'])} m de trabalho, "
-                      f"{e['capacidade_kg']} kg, {e['energia']}, a partir de {_brl(e['mensal'])}/mês"
-                      for e in eqs]
-            return (f"Temos {len(eqs)} modelos que atendem:\n\n" + "\n".join(linhas)
-                    + "\n\nMe diga a altura do trabalho e o local que eu indico o mais adequado.")
+            # A vitrine (artefato visual) já lista cada modelo com imagem e preço.
+            return (f"Temos {len(eqs)} modelos. Clique em qualquer um para ver a ficha completa, "
+                    "ou me diga a altura do trabalho e o local que eu indico o mais adequado.")
         if nome == "detalhar_equipamento":
             m, rr = d["modelo"], d.get("respostas_rapidas", {})
             return (f"**{m['nome']}** ({CATEGORIA.get(m['categoria'], m['categoria'])}, {m['energia']}): "

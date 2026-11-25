@@ -29,8 +29,16 @@ interface Resumo {
   handoffs_sla_estourado: number;
 }
 
-function Receita({ serie }: { serie: { mes: string; receita: number }[] }) {
-  if (!serie.length) return <p className="nota">Sem receita no período.</p>;
+function Receita({ serie: bruta, meses = 12 }: { serie: { mes: string; receita: number }[]; meses?: number }) {
+  // Completa os meses sem receita com zero, para o eixo não pular meses.
+  const hoje = new Date();
+  const porMes = new Map(bruta.map((s) => [s.mes.slice(0, 7), Number(s.receita)]));
+  const serie = Array.from({ length: meses }, (_, i) => {
+    const d = new Date(Date.UTC(hoje.getFullYear(), hoje.getMonth() - (meses - 1 - i), 1));
+    const chave = d.toISOString().slice(0, 7);
+    return { mes: `${chave}-01`, receita: porMes.get(chave) ?? 0 };
+  });
+  if (!serie.some((s) => s.receita > 0)) return <p className="nota">Sem receita no período.</p>;
   const max = Math.max(...serie.map((s) => s.receita));
   const w = 100 / serie.length;
   return (

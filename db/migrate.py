@@ -18,16 +18,26 @@ log = get_logger(__name__)
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
-def _ensure_agent_role(conn: psycopg.Connection) -> None:
+MIGRATION_PERMISSOES = "005_permissoes.sql"
+
+
+def _ensure_agent_role(conn: psycopg.Connection) -> bool:
+    """Cria/atualiza o papel restrito do agente. Retorna False se o provedor não permitir."""
     exists = conn.execute(
         "SELECT 1 FROM pg_roles WHERE rolname = 'agent_runtime'"
     ).fetchone()
     verb = "ALTER" if exists else "CREATE"
-    conn.execute(
-        sql.SQL("{} ROLE agent_runtime LOGIN PASSWORD {}").format(
-            sql.SQL(verb), sql.Literal(settings.agent_db_password)
+    try:
+        conn.execute(
+            sql.SQL("{} ROLE agent_runtime LOGIN PASSWORD {}").format(
+                sql.SQL(verb), sql.Literal(settings.agent_db_password)
+            )
         )
-    )
+        return True
+    except psycopg.errors.InsufficientPrivilege:
+        log.warning("sem_permissao_para_criar_papel_agent_runtime",
+                    efeito="o agente usará o usuário principal; menor privilégio desativado")
+        return bool(exists)
 
 
 def migrate() -> None:
@@ -39,11 +49,14 @@ def migrate() -> None:
                    checksum text NOT NULL,
                    aplicada_em timestamptz NOT NULL DEFAULT now())"""
         )
-        _ensure_agent_role(conn)
+        tem_papel = _ensure_agent_role(conn)
         aplicadas = {
             r[0]: r[1] for r in conn.execute("SELECT versao, checksum FROM public.schema_migrations")
         }
         for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+            if path.name == MIGRATION_PERMISSOES and not tem_papel:
+                log.warning("migration_pulada_sem_papel", arquivo=path.name)
+                continue
             body = path.read_text(encoding="utf-8")
             checksum = hashlib.sha256(body.encode()).hexdigest()
             if path.name in aplicadas:
