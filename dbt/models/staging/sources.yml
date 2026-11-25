@@ -1,0 +1,20 @@
+version: 2
+
+sources:
+  - name: app
+    schema: app
+    tables:
+      - name: filiais
+      - name: modelos
+      - name: frota
+      - name: vendedores
+      - name: clientes
+      - name: contratos
+      - name: itens_contrato
+      - name: leads
+      - name: treinamentos
+  - name: agent
+    schema: agent
+    tables:
+      - name: leads
+      - name: handoffs

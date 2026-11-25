@@ -1,0 +1,67 @@
+name: altivo
+
+x-app: &app
+  build: .
+  image: altivo-app:latest   # api e migrate compartilham a mesma imagem
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://altivo:${POSTGRES_PASSWORD:-altivo}@db:5432/altivo
+    AGENT_DATABASE_URL: postgresql://agent_runtime:${AGENT_DB_PASSWORD:-agent_runtime}@db:5432/altivo
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    build: ./db
+    environment:
+      POSTGRES_USER: altivo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-altivo}
+      POSTGRES_DB: altivo
+    command: >
+      postgres -c shared_preload_libraries=pg_cron -c cron.database_name=altivo
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U altivo -d altivo"]
+      interval: 5s
+      retries: 20
+
+  # Executa uma vez: migrations.
+  migrate:
+    <<: *app
+    command: python -m db.migrate
+    restart: "no"
+
+  api:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports: ["8000:8000"]
+    volumes: [".:/app"]
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+
+  dbt:
+    build: ./dbt
+    profiles: ["tools"]
+    environment:
+      DBT_HOST: db
+      DBT_PASSWORD: ${POSTGRES_PASSWORD:-altivo}
+    volumes: ["./dbt:/dbt"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+
+  metabase:
+    image: metabase/metabase:v0.50.25
+    profiles: ["bi"]
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:

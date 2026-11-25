@@ -1,0 +1,26 @@
+name: Bug
+description: Algo não funciona como deveria
+labels: [bug]
+body:
+  - type: textarea
+    id: oque
+    attributes:
+      label: O que aconteceu
+      description: Se for resposta do agente, inclua a pergunta, a resposta e o trace_id (se tiver).
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que era esperado
+    validations:
+      required: true
+  - type: textarea
+    id: reproduzir
+    attributes:
+      label: Como reproduzir
+      placeholder: "1. docker compose up\n2. ..."
+  - type: input
+    id: versao
+    attributes:
+      label: Versão / commit

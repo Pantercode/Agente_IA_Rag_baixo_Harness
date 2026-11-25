@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-label="Mastro vertical">
+  <rect width="240" height="180" fill="#e8eae6"/>
+  <line x1="12" y1="164" x2="228" y2="164" stroke="#56616b" stroke-width="2"/>
+  <!-- mastro em estágios -->
+  <rect x="112" y="40" width="16" height="104" fill="#23303a"/>
+  <rect x="115" y="40" width="10" height="104" fill="#3a4a57"/>
+  <g stroke="#e8eae6" stroke-width="1.5"><line x1="112" y1="74" x2="128" y2="74"/><line x1="112" y1="108" x2="128" y2="108"/></g>
+  <!-- plataforma unipessoal -->
+  <rect x="96" y="34" width="56" height="8" fill="#23303a"/>
+  <g stroke="#f2b705" stroke-width="4" fill="none" stroke-linecap="round">
+    <path d="M100 34 V12 H148 V34"/><line x1="100" y1="23" x2="148" y2="23"/>
+  </g>
+  <!-- base compacta -->
+  <rect x="88" y="140" width="64" height="14" rx="3" fill="#f2b705"/>
+  <circle cx="100" cy="157" r="6" fill="#23303a"/><circle cx="140" cy="157" r="6" fill="#23303a"/>
+</svg>

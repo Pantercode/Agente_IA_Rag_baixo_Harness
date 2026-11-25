@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-label="Manipulador telescópico">
+  <rect width="240" height="180" fill="#e8eae6"/>
+  <line x1="12" y1="164" x2="228" y2="164" stroke="#56616b" stroke-width="2"/>
+  <!-- lança -->
+  <line x1="62" y1="118" x2="172" y2="62" stroke="#23303a" stroke-width="14" stroke-linecap="round"/>
+  <line x1="140" y1="78" x2="172" y2="62" stroke="#f2b705" stroke-width="8" stroke-linecap="round"/>
+  <!-- garfos e palete -->
+  <path d="M176 56 V92 M176 92 H206" stroke="#23303a" stroke-width="4" fill="none"/>
+  <rect x="180" y="72" width="32" height="18" fill="#c8a46a" stroke="#8a6a3a" stroke-width="1.5"/>
+  <rect x="180" y="90" width="32" height="4" fill="#8a6a3a"/>
+  <!-- cabine e corpo -->
+  <rect x="32" y="116" width="136" height="26" rx="4" fill="#f2b705"/>
+  <path d="M40 116 V86 H72 L80 116 Z" fill="#23303a"/>
+  <path d="M46 112 V92 H68 L73 112 Z" fill="#d6e4ec"/>
+  <circle cx="58" cy="150" r="13" fill="#23303a"/><circle cx="58" cy="150" r="5" fill="#e8eae6"/>
+  <circle cx="142" cy="150" r="13" fill="#23303a"/><circle cx="142" cy="150" r="5" fill="#e8eae6"/>
+</svg>

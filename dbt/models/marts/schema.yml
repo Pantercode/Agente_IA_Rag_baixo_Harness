@@ -1,0 +1,80 @@
+version: 2
+
+models:
+  - name: dim_modelo
+    description: Catálogo técnico com tarifas e contagem de frota. Fonte de verdade do agente para especificações.
+    columns:
+      - name: modelo_id
+        tests: [unique, not_null]
+      - name: sku
+        tests: [unique, not_null]
+      - name: categoria
+        tests:
+          - accepted_values:
+              values: [tesoura, lanca_articulada, lanca_telescopica, manipulador_telescopico, mastro_vertical, torre_iluminacao]
+      - name: diaria
+        tests: [not_null, nao_negativo]
+      - name: mensal
+        tests: [not_null, nao_negativo]
+      - name: altura_trabalho_m
+        tests:
+          - entre: {minimo: 0, maximo: 60}
+
+  - name: dim_filial
+    columns:
+      - name: filial_id
+        tests: [unique, not_null]
+      - name: codigo
+        tests: [unique, not_null]
+
+  - name: dim_vendedor
+    columns:
+      - name: vendedor_id
+        tests: [unique, not_null]
+      - name: nivel
+        tests:
+          - accepted_values: {values: [junior, pleno, senior, key_account]}
+      - name: conversao_90d
+        tests:
+          - entre: {minimo: 0, maximo: 1}
+
+  - name: fct_disponibilidade
+    columns:
+      - name: modelo_id
+        tests:
+          - relationships: {to: ref('dim_modelo'), field: modelo_id}
+      - name: disponiveis
+        tests: [nao_negativo]
+      - name: utilizacao_pct
+        tests:
+          - entre: {minimo: 0, maximo: 100}
+
+  - name: fct_contratos
+    columns:
+      - name: contrato_id
+        tests: [unique, not_null]
+      - name: valor_total
+        tests: [nao_negativo]
+      - name: status
+        tests:
+          - accepted_values: {values: [proposta, ativo, encerrado, cancelado, perdido]}
+
+  - name: fct_receita_mensal
+    columns:
+      - name: receita
+        tests: [not_null, nao_negativo]
+
+  - name: fct_funil_leads
+    columns:
+      - name: lead_id
+        tests: [unique, not_null]
+      - name: status
+        tests:
+          - accepted_values: {values: [novo, qualificado, encaminhado, em_negociacao, ganho, perdido]}
+
+  - name: fct_desempenho_vendedor
+  - name: fct_renovacoes
+  - name: fct_seminovos
+    columns:
+      - name: preco_venda
+        tests: [not_null]

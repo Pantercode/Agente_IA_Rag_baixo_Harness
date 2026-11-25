@@ -1,0 +1,12 @@
+altivo:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER', 'altivo') }}"
+      password: "{{ env_var('DBT_PASSWORD', 'altivo') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'altivo') }}"
+      schema: analytics
+      threads: 4

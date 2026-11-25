@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-label="Lança articulada">
+  <rect width="240" height="180" fill="#e8eae6"/>
+  <line x1="12" y1="164" x2="228" y2="164" stroke="#56616b" stroke-width="2"/>
+  <!-- braços articulados -->
+  <g stroke-linecap="round">
+    <line x1="74" y1="120" x2="118" y2="70" stroke="#23303a" stroke-width="11"/>
+    <line x1="118" y1="70" x2="96" y2="40" stroke="#23303a" stroke-width="9"/>
+    <line x1="96" y1="40" x2="170" y2="30" stroke="#f2b705" stroke-width="8"/>
+  </g>
+  <circle cx="118" cy="70" r="7" fill="#f2b705" stroke="#23303a" stroke-width="3"/>
+  <circle cx="96" cy="40" r="6" fill="#23303a"/>
+  <!-- cesta -->
+  <g stroke="#23303a" stroke-width="3.5" fill="none" stroke-linecap="round">
+    <rect x="168" y="22" width="40" height="22" fill="#f2b705" stroke="none"/>
+    <path d="M168 22 V8 H208 V22"/><line x1="188" y1="8" x2="188" y2="22"/>
+  </g>
+  <!-- torre giratória e chassi -->
+  <rect x="58" y="112" width="40" height="22" rx="3" fill="#23303a"/>
+  <rect x="38" y="132" width="120" height="18" rx="3" fill="#f2b705"/>
+  <circle cx="60" cy="155" r="11" fill="#23303a"/><circle cx="60" cy="155" r="4" fill="#e8eae6"/>
+  <circle cx="136" cy="155" r="11" fill="#23303a"/><circle cx="136" cy="155" r="4" fill="#e8eae6"/>
+</svg>

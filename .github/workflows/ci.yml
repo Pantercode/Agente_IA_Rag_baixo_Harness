@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualidade:
+    name: Lint e testes unitários
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install ".[dev]"
+      - run: ruff check .
+      - run: pytest --cov=domain --cov=agent --cov=ingestion --cov-report=term-missing
+
+  integracao:
+    name: Integração (Postgres + pgvector + dbt)
+    runs-on: ubuntu-latest
+    needs: qualidade
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: altivo
+          POSTGRES_PASSWORD: altivo
+          POSTGRES_DB: altivo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U altivo" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://altivo:altivo@localhost:5432/altivo
+      AGENT_DATABASE_URL: postgresql://agent_runtime:agent_runtime@localhost:5432/altivo
+      LLM_PROVIDER: fake
+      EMBEDDINGS_PROVIDER: fake
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install ".[dev]" "dbt-postgres~=1.9.0"
+      - run: python -m db.migrate
+      - run: python -m ingestion all
+      - name: dbt build (modelos + testes de dados)
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
+        run: dbt build
+      - run: pytest -m integration -v
+
+  frontend:
+    name: Build do frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run build

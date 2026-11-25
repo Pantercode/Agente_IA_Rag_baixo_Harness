@@ -1,0 +1,31 @@
+name: Resposta ruim do agente
+description: O agente errou, inventou, não usou a ferramenta certa ou não encontrou a fonte
+labels: [qualidade-agente]
+body:
+  - type: input
+    id: pergunta
+    attributes:
+      label: Pergunta feita
+    validations:
+      required: true
+  - type: dropdown
+    id: papel
+    attributes:
+      label: Papel da sessão
+      options: [visitante, cliente, vendedor, gestor]
+  - type: textarea
+    id: resposta
+    attributes:
+      label: Resposta obtida
+    validations:
+      required: true
+  - type: textarea
+    id: correta
+    attributes:
+      label: Resposta correta (com fonte, se houver)
+  - type: checkboxes
+    id: dataset
+    attributes:
+      label: Dataset
+      options:
+        - label: Posso transformar este caso em pergunta de eval (evals/perguntas.py)

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-label="Torre de iluminação solar">
+  <rect width="240" height="180" fill="#e8eae6"/>
+  <line x1="12" y1="164" x2="228" y2="164" stroke="#56616b" stroke-width="2"/>
+  <!-- facho de luz -->
+  <path d="M96 30 L40 110 H200 L144 30 Z" fill="#f2b705" opacity=".18"/>
+  <!-- mastro -->
+  <rect x="116" y="30" width="8" height="98" fill="#23303a"/>
+  <!-- refletores -->
+  <rect x="92" y="18" width="56" height="16" rx="2" fill="#23303a"/>
+  <g fill="#f2b705"><rect x="96" y="22" width="10" height="8"/><rect x="109" y="22" width="10" height="8"/>
+    <rect x="122" y="22" width="10" height="8"/><rect x="135" y="22" width="10" height="8"/></g>
+  <!-- painel solar -->
+  <path d="M138 112 L196 98 L200 112 L142 126 Z" fill="#2f5d8a" stroke="#23303a" stroke-width="2"/>
+  <g stroke="#9fbcd4" stroke-width="1"><line x1="157" y1="108" x2="160" y2="122"/><line x1="176" y1="103" x2="180" y2="117"/></g>
+  <!-- reboque -->
+  <rect x="70" y="126" width="104" height="22" rx="3" fill="#f2b705"/>
+  <line x1="70" y1="140" x2="40" y2="148" stroke="#23303a" stroke-width="4"/>
+  <circle cx="122" cy="154" r="10" fill="#23303a"/><circle cx="122" cy="154" r="4" fill="#e8eae6"/>
+  <line x1="80" y1="148" x2="80" y2="163" stroke="#23303a" stroke-width="3"/>
+  <line x1="164" y1="148" x2="164" y2="163" stroke="#23303a" stroke-width="3"/>
+</svg>

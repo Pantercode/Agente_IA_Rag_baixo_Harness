@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-label="Lança telescópica">
+  <rect width="240" height="180" fill="#e8eae6"/>
+  <line x1="12" y1="164" x2="228" y2="164" stroke="#56616b" stroke-width="2"/>
+  <!-- lança em seções -->
+  <g stroke-linecap="butt">
+    <line x1="62" y1="122" x2="120" y2="78" stroke="#23303a" stroke-width="14"/>
+    <line x1="120" y1="78" x2="168" y2="42" stroke="#3a4a57" stroke-width="10"/>
+    <line x1="168" y1="42" x2="196" y2="21" stroke="#f2b705" stroke-width="7"/>
+  </g>
+  <!-- cesta -->
+  <g stroke="#23303a" stroke-width="3.5" fill="none" stroke-linecap="round">
+    <rect x="192" y="16" width="34" height="18" fill="#f2b705" stroke="none"/>
+    <path d="M192 16 V4 H226 V16"/>
+  </g>
+  <!-- chassi -->
+  <rect x="44" y="114" width="44" height="20" rx="3" fill="#23303a"/>
+  <rect x="24" y="132" width="132" height="18" rx="3" fill="#f2b705"/>
+  <circle cx="48" cy="155" r="11" fill="#23303a"/><circle cx="48" cy="155" r="4" fill="#e8eae6"/>
+  <circle cx="132" cy="155" r="11" fill="#23303a"/><circle cx="132" cy="155" r="4" fill="#e8eae6"/>
+</svg>
