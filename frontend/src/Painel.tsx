@@ -66,6 +66,7 @@ export function Painel({ sessao }: { sessao: Sessao }) {
   const [agente, setAgente] = useState<any>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [verTodos, setVerTodos] = useState(false);
   const [equipe, setEquipe] = useState<any>(null);
   const [qualidade, setQualidade] = useState<any>(null);
   const gestor = sessao.papel === "gestor";
@@ -212,7 +213,7 @@ export function Painel({ sessao }: { sessao: Sessao }) {
             <p className="nota">Nenhum atendimento aguardando. Os clientes encaminhados pelo assistente aparecem aqui com o resumo da conversa.</p>
           ) : (
             <ul className="fila">
-              {fila.map((h) => (
+              {(verTodos ? fila : fila.slice(0, 8)).map((h) => (
                 <li key={h.id} className={`pri-${h.prioridade}${h.sla_estourado ? " estourado" : ""}`}>
                   <div className="fila-cab">
                     <b>{h.empresa ?? "Empresa não informada"}</b>
@@ -248,6 +249,11 @@ export function Painel({ sessao }: { sessao: Sessao }) {
                 </li>
               ))}
             </ul>
+          )}
+          {fila.length > 8 && (
+            <button type="button" className="secundario ver-todos" onClick={() => setVerTodos((v) => !v)}>
+              {verTodos ? "Mostrar só os 8 primeiros" : `Mostrar todos os ${fila.length} atendimentos`}
+            </button>
           )}
         </section>
 

@@ -290,6 +290,7 @@ button.secundario { background: var(--vidro); border: 1px solid var(--borda-fort
 .fila-botoes { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .fila-acoes button:not(.secundario) { background: var(--sinal); color: #141b22; border: 0; border-radius: 999px; padding: 0.35rem 0.95rem; font-weight: 600; cursor: pointer; }
 .estourado .fila-acoes > span:first-child { color: var(--alerta); font-weight: 600; }
+.ver-todos { margin-top: 0.8rem; }
 .briefing { white-space: pre-wrap; font: inherit; font-size: 0.88rem; background: rgba(0, 0, 0, 0.2); padding: 0.6rem; border-radius: var(--raio-s); }
 .ranking { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .ranking th { text-align: left; color: var(--suave); font-weight: 500; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--borda-forte); }

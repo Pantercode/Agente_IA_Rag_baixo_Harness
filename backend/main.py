@@ -72,7 +72,8 @@ def health() -> dict:
     with agent_pool().connection() as conn:
         conn.execute("SELECT 1")
         chunks = conn.execute("SELECT count(*) AS n FROM knowledge.chunks").fetchone()["n"]
-    return {"status": "ok", "chunks_indexados": chunks, "modelo": settings.llm_model}
+    modelo = settings.llm_model if settings.llm_provider == "gemini" else settings.llm_provider
+    return {"status": "ok", "chunks_indexados": chunks, "provedor": settings.llm_provider, "modelo": modelo}
 
 
 @app.get("/api/frota/resumo", tags=["catalogo"], summary="Unidades disponíveis por categoria (público)")

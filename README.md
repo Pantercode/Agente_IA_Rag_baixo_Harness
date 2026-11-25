@@ -17,6 +17,45 @@ Agente RAG para uma locadora de plataformas elevatórias. Ele tira dúvida técn
 
 > Projeto de portfólio, open source. A Altivo Locações não existe: catálogo, clientes, vendedores, contratos e documentos foram inventados para o projeto. Nenhum dado foi raspado de site real.
 
+![Atendimento: recomendação com a régua de altura, o card do produto e a frota disponível](docs/prints/03-recomendacao.png)
+
+---
+
+## Telas
+
+Prints do app rodando local com dados sintéticos, no modo demonstração (sem chave do Gemini). As telas estão em [`docs/prints/`](docs/prints/).
+
+### Atendimento ao cliente
+
+| | |
+|---|---|
+| ![Início](docs/prints/01-inicio.png) | ![Vitrine de equipamentos](docs/prints/02-vitrine.png) |
+| **Início.** A cena da obra fica ao fundo. À esquerda, a altura e a frota disponível. | **Catálogo.** "Quais equipamentos vocês têm?" abre a vitrine com imagem, altura, carga e preço. |
+| ![Comparativo](docs/prints/04-comparativo.png) | ![Orçamento](docs/prints/05-orcamento.png) |
+| **Comparativo.** Dois modelos lado a lado. A régua mostra até onde cada um alcança. | **Orçamento.** A combinação de tarifas mais barata para 45 dias, com desconto e frete. |
+| ![Política com fonte](docs/prints/06-politica-com-fonte.png) | ![Consultor com contagem](docs/prints/07-consultor-contagem.png) |
+| **Base de conhecimento.** A resposta cita o documento de origem, e a fonte abre com um clique. | **Encaminhamento.** O vendedor certo é escolhido e a contagem mostra quanto falta para ele ligar. |
+| ![Fila](docs/prints/08-fila.png) | ![Celular](docs/prints/14-celular.png) |
+| **Fila.** Com a equipe da região lotada, o cliente vê a posição na fila, que atualiza sozinha. | **Celular.** A mesma conversa em tela de 390 px. |
+
+### Produção: equipe comercial
+
+| | |
+|---|---|
+| ![Copiloto do vendedor](docs/prints/09-copiloto-vendedor.png) | ![Painel do vendedor](docs/prints/10-painel-vendedor.png) |
+| **Copiloto.** O vendedor pergunta da própria meta e a resposta vem dos marts do dbt. | **Painel do vendedor.** Meta, receita, frota e os atendimentos dele, com Assumir e Finalizar. |
+| ![Fila e equipe](docs/prints/13-fila-equipe.png) | ![Acurácia e assertividade](docs/prints/12-qualidade.png) |
+| **Fila e equipe.** Quem espera, há quanto tempo, e as vagas ocupadas de cada consultor. | **Acurácia e assertividade.** Os resultados da avaliação offline ao lado dos números de produção. |
+
+<details>
+<summary><b>Painel do gestor (página inteira)</b></summary>
+
+![Painel do gestor](docs/prints/11-painel-gestor.png)
+
+</details>
+
+Os números de acurácia nos prints foram medidos no modo demonstração, com regras e embeddings por hash. Com o Gemini, rode `python -m evals.run_eval` para medir de novo.
+
 ---
 
 ## O que ele faz

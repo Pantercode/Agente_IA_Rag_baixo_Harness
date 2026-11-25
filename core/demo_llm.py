@@ -16,7 +16,8 @@ from zoneinfo import ZoneInfo
 from core.llm import FunctionCall, LLMResult, Msg, ToolSpec
 from core.text import normalize
 
-AVISO = "\n\n(Modo demonstração: respostas montadas por regras. Com a chave do Gemini, o assistente conversa de verdade.)"
+# Sem aviso na conversa: o modo demonstração é documentado no README e em /api/health.
+AVISO = ""
 
 SKU = re.compile(r"\b(TE|TD|LA|LT|MT|MV|TIS)-?(\d{1,2}[A-Z]?)\b", re.I)
 ALTURA = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:m\b|metros)")
@@ -89,11 +90,15 @@ class DemoLLM:
     """Implementa a interface LLM de core/llm.py com regras."""
 
     # --------------------------------------------------------------- escolha da ferramenta
-    def _decidir(self, texto: str, nomes: set[str]) -> FunctionCall | None:
+    def _decidir(self, texto: str, nomes: set[str], historico: str = "") -> FunctionCall | None:
         n = normalize(texto)
         cods = skus(texto)
         uf = extrair_uf(texto)
         dias = extrair_dias(texto)
+        # O que o cliente já disse antes na conversa também vale para o cadastro do lead.
+        cods_hist = cods or skus(historico)[-1:]
+        uf_hist = uf or extrair_uf(historico)
+        dias_hist = dias or extrair_dias(historico)
 
         def pode(nome: str) -> bool:
             return nome in nomes
@@ -124,12 +129,14 @@ class DemoLLM:
                 args["telefone"] = tel.group(0)
             if em := EMAIL.search(texto):
                 args["email"] = em.group(0)
-            if uf:
-                args["uf"] = uf
-            if cods:
-                args["sku_interesse"] = cods[0]
-            if dias:
-                args["dias"] = dias
+            if uf_hist:
+                args["uf"] = uf_hist
+            if cods_hist:
+                args["sku_interesse"] = cods_hist[0]
+            if dias_hist:
+                args["dias"] = dias_hist
+            if re.search(r"urgente|amanh|hoje|essa semana|esta semana", normalize(historico + " " + texto)):
+                args["prazo_inicio_dias"] = 3
             return FunctionCall("registrar_lead", args)
 
         # Produto específico
@@ -311,8 +318,9 @@ class DemoLLM:
             return LLMResult(text="", model="demo")
         if force_text:
             return LLMResult(text="Não consegui concluir. Quer falar com um consultor?" + AVISO, model="demo")
-        texto = next((m["text"] for m in reversed(messages) if m["role"] == "user"), "")
-        call = self._decidir(texto, nomes)
+        textos = [m["text"] for m in messages if m["role"] == "user" and m.get("text")]
+        texto = textos[-1] if textos else ""
+        call = self._decidir(texto, nomes, " ".join(textos[:-1]))
         if call and call.name in nomes:
             return LLMResult(text="", calls=[call], model="demo")
         return LLMResult(text="Posso ajudar com equipamentos, orçamento, disponibilidade e políticas de locação."
