@@ -253,7 +253,7 @@ docker compose --profile tools run --rm dbt build         # marts + testes de da
 
 ### Subir no Render
 
-O `render.yaml` cria um Postgres e um serviço web a partir do Dockerfile. No Render, use **New > Blueprint** e escolha este repositório. Ao iniciar, o container roda as migrations, gera os dados, executa o dbt, indexa a base e sobe a API, que também serve as telas. O passo a passo está em [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md).
+O `render.yaml` cria um serviço web a partir do Dockerfile; o Postgres fica no [Neon](https://neon.tech), cujo plano grátis não expira. Crie o banco no Neon, depois use **New > Blueprint** no Render, escolha este repositório e cole a connection string em `DATABASE_URL`. Ao iniciar, o container roda as migrations, gera os dados, executa o dbt, indexa a base e sobe a API, que também serve as telas. O passo a passo está em [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md).
 
 ---
 

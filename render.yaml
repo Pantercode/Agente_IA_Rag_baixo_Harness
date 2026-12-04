@@ -1,13 +1,7 @@
-# Blueprint do Render: um Postgres + um serviço web (Docker).
+# Blueprint do Render: um serviço web (Docker). O Postgres fica no Neon (plano grátis sem prazo).
 # No painel do Render: New > Blueprint > selecione este repositório.
+# Ao criar, o Render pede DATABASE_URL: cole a connection string do Neon (ver docs/DEPLOY_RENDER.md).
 # Depois do primeiro deploy, preencha GEMINI_API_KEY (Environment) e troque os provedores para gemini.
-
-databases:
-  - name: altivo-db
-    databaseName: altivo
-    user: altivo
-    plan: free
-    postgresMajorVersion: "16"
 
 services:
   - type: web
@@ -18,10 +12,9 @@ services:
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
+      # Connection string DIRETA do Neon (sem "-pooler" no host), com ?sslmode=require.
       - key: DATABASE_URL
-        fromDatabase:
-          name: altivo-db
-          property: connectionString
+        sync: false
       - key: AGENT_DB_PASSWORD
         generateValue: true
       - key: SESSION_SECRET
