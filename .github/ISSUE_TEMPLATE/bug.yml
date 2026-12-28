@@ -19,7 +19,7 @@ body:
     id: reproduzir
     attributes:
       label: Como reproduzir
-      placeholder: "1. docker compose up\n2. ..."
+      placeholder: "1. uvicorn backend.main:app\n2. ..."
   - type: input
     id: versao
     attributes:

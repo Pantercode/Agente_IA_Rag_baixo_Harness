@@ -19,9 +19,10 @@ const SUGESTOES: Record<string, string[]> = {
   externo: [
     "Preciso trocar luminárias a 9 m num galpão com piso epóxi em Campinas",
     "Quais equipamentos vocês têm?",
-    "A TE-06 passa numa porta de 80 cm?",
-    "Compare a LA-20D com a LT-20D",
-    "Quanto fica 2 TD-15 por 45 dias em Goiânia?",
+    "Quanto fica alugar 2 TD-15 por 45 dias em Goiânia?",
+    "Quero comprar uma TE-08 nova em 24 vezes, em Campinas",
+    "Vale mais alugar ou comprar a TE-10 por 18 meses?",
+    "Tem máquina seminova à venda?",
   ],
   interno: [
     "Como estou em relação à meta este mês?",
@@ -159,7 +160,7 @@ export function Chat({ sessao }: { sessao: Sessao }) {
               <p>
                 {interno
                   ? "Metas, carteira, frota e fila de atendimentos em uma conversa."
-                  : "Descreva o trabalho. O assistente indica a máquina, confere a frota da sua região, simula o valor e chama um consultor quando você quiser."}
+                  : "Descreva o trabalho. O assistente indica a máquina, confere a frota da sua região, simula o aluguel ou a compra e chama um consultor quando você quiser."}
               </p>
             </div>
           )}

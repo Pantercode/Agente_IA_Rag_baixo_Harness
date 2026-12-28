@@ -8,7 +8,7 @@ select
     inicio,
     fim,
     (fim - inicio + 1) as dias,
-    valor_total::float as valor_total,
+    valor_total::double as valor_total,
     date_trunc('month', inicio)::date as mes,
     criado_em
 from {{ source('app', 'contratos') }}

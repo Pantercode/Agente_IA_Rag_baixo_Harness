@@ -2,6 +2,20 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [SemVer](https://semver.org/lang/pt-BR/).
 
+## [2.0.0] - 2026-12-28
+
+### Adicionado
+- Venda de máquinas novas, além de aluguel e seminovos: preço, estoque por filial, contratos e receita por tipo no painel.
+- Ferramentas `simular_compra` e `alugar_ou_comprar`; leads com modalidade (locação ou compra).
+- Deploy na Vercel e MCP da Vercel.
+
+### Alterado
+- Banco: de PostgreSQL para DuckDB, gerado por `python -m db.preparar`.
+- Marts do dbt passam a ser views.
+
+### Removido
+- Render, Neon, pgvector, pg_cron e o papel de banco `agent_runtime`.
+
 ## [1.0.0] - 2026-11-24
 
 ### Adicionado

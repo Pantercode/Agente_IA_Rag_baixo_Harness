@@ -1,8 +1,8 @@
 """Fila de atendimento humano (persistida em agent.handoffs).
 
-Todas as operações que mudam a ocupação dos vendedores rodam sob um advisory lock
-transacional do Postgres: duas requisições simultâneas nunca atribuem o mesmo
-cliente a dois vendedores nem estouram o limite de um vendedor.
+Quem muda a ocupação dos vendedores precisa de uma transação de escrita
+(`banco().connection(escrita=True)`). Elas rodam uma por vez no processo: duas requisições
+simultâneas nunca atribuem o mesmo cliente a dois vendedores nem estouram o limite de um deles.
 """
 
 from __future__ import annotations
@@ -10,9 +10,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 
-import psycopg
-
 from core.config import settings
+from core.db import Conexao
 from core.logging import get_logger
 from domain import roteamento
 
@@ -26,11 +25,7 @@ SLA_POR_PRIORIDADE = {
 }
 
 
-def travar(conn: psycopg.Connection) -> None:
-    conn.execute("SELECT pg_advisory_xact_lock(hashtext('altivo:fila_atendimento'))")
-
-
-def carregar_vendedores(conn: psycopg.Connection) -> tuple[list[roteamento.Vendedor], dict[int, dict]]:
+def carregar_vendedores(conn: Conexao) -> tuple[list[roteamento.Vendedor], dict[int, dict]]:
     rows = conn.execute(
         """SELECT v.vendedor_id, v.nome, v.ufs, v.segmentos, v.especialidades, v.nivel, v.capacidade_dia,
                   v.conversao_90d, v.ativo, v.filial_codigo, v.telefone, v.email,
@@ -58,20 +53,20 @@ def _lead_de_requisitos(req: dict) -> roteamento.LeadRoteavel:
     )
 
 
-def posicao_na_fila(conn: psycopg.Connection, handoff_id: str) -> int | None:
+def posicao_na_fila(conn: Conexao, handoff_id: str) -> int | None:
     r = conn.execute(
         """SELECT pos FROM (
                SELECT id, row_number() OVER (
                    ORDER BY CASE prioridade WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END,
                             criado_em) AS pos
                FROM agent.handoffs WHERE status = 'na_fila') f
-           WHERE id::text = %s""",
+           WHERE id::VARCHAR = ?""",
         (str(handoff_id),),
     ).fetchone()
     return int(r["pos"]) if r else None
 
 
-def tempo_medio_atendimento_min(conn: psycopg.Connection) -> float | None:
+def tempo_medio_atendimento_min(conn: Conexao) -> float | None:
     r = conn.execute(
         """SELECT percentile_cont(0.5) WITHIN GROUP (
                   ORDER BY extract(epoch FROM concluido_em - atribuido_em) / 60) AS m
@@ -80,8 +75,8 @@ def tempo_medio_atendimento_min(conn: psycopg.Connection) -> float | None:
     return round(float(r["m"]), 1) if r and r["m"] is not None else None
 
 
-def despachar(conn: psycopg.Connection) -> list[dict]:
-    """Atribui itens da fila a vendedores com vaga. Chamar com o lock já adquirido."""
+def despachar(conn: Conexao) -> list[dict]:
+    """Atribui itens da fila a vendedores com vaga. Exige transação de escrita."""
     vendedores, info = carregar_vendedores(conn)
     fila_rows = conn.execute(
         "SELECT id, requisitos, prioridade, criado_em, motivo_roteamento FROM agent.handoffs WHERE status = 'na_fila'"
@@ -101,16 +96,16 @@ def despachar(conn: psycopg.Connection) -> list[dict]:
             agora = datetime.now().astimezone()
             conn.execute(
                 """UPDATE agent.handoffs
-                   SET status = 'aberto', vendedor_id = %s, atribuido_em = %s,
-                       sla_primeiro_contato = %s,
-                       motivo_roteamento = motivo_roteamento || %s::jsonb
-                   WHERE id::text = %s AND status = 'na_fila'""",
+                   SET status = 'aberto', vendedor_id = ?, atribuido_em = ?,
+                       sla_primeiro_contato = ?,
+                       motivo_roteamento = json_merge_patch(motivo_roteamento, ?::JSON)
+                   WHERE id::VARCHAR = ? AND status = 'na_fila'""",
                 (v.id, agora, agora + SLA_POR_PRIORIDADE[item.prioridade],
                  json.dumps({"despacho": "fila", "vendedor_liberado": v.id}), item.id),
             )
             conn.execute(
                 """UPDATE agent.leads SET status = 'encaminhado', atualizado_em = now()
-                   WHERE id = (SELECT lead_id FROM agent.handoffs WHERE id::text = %s)""",
+                   WHERE id = (SELECT lead_id FROM agent.handoffs WHERE id::VARCHAR = ?)""",
                 (item.id,),
             )
             fila.remove(item)
@@ -120,20 +115,21 @@ def despachar(conn: psycopg.Connection) -> list[dict]:
     return atribuidos
 
 
-def concluir(conn: psycopg.Connection, handoff_id: str, resultado: str,
+def concluir(conn: Conexao, handoff_id: str, resultado: str,
              vendedor_id: int | None, gestor: bool) -> dict | None:
-    """Encerra um atendimento (ganho/perdido), libera o vendedor e despacha a fila."""
-    travar(conn)
+    """Encerra um atendimento (ganho/perdido), libera o vendedor e despacha a fila.
+
+    Exige transação de escrita."""
     r = conn.execute(
         """UPDATE agent.handoffs
-           SET status = 'concluido', resultado = %s, concluido_em = now(),
+           SET status = 'concluido', resultado = ?, concluido_em = now(),
                aceito_em = coalesce(aceito_em, now())
-           WHERE id::text = %s AND status IN ('aberto', 'aceito') AND (%s OR vendedor_id = %s)
+           WHERE id::VARCHAR = ? AND status IN ('aberto', 'aceito') AND (? OR vendedor_id = ?)
            RETURNING lead_id, vendedor_id""",
         (resultado, handoff_id, gestor, vendedor_id),
     ).fetchone()
     if not r:
         return None
-    conn.execute("UPDATE agent.leads SET status = %s, atualizado_em = now() WHERE id = %s",
+    conn.execute("UPDATE agent.leads SET status = ?, atualizado_em = now() WHERE id = ?",
                  (resultado, r["lead_id"]))
     return {"liberado": r["vendedor_id"], "atribuidos_da_fila": despachar(conn)}

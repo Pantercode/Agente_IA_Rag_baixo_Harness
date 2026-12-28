@@ -130,12 +130,12 @@ export function ProdutoCard({ m, alvo }: { m: any | null; alvo: number | null })
           <dd>{num(m.largura_m, 2)} m</dd>
         </div>
         <div>
-          <dt>Mensal</dt>
+          <dt>Aluguel mensal</dt>
           <dd>{brl(m.mensal)}</dd>
         </div>
         <div>
-          <dt>Diária</dt>
-          <dd>{m.diaria != null ? brl(m.diaria) : "—"}</dd>
+          <dt>Compra, nova</dt>
+          <dd>{brl(m.preco_novo)}</dd>
         </div>
       </dl>
     </section>

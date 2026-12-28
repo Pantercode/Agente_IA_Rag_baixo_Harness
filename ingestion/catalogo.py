@@ -143,6 +143,11 @@ CATEGORIAS = [
 ]
 
 
+def preco_novo(mensal: float) -> float:
+    """Preço de venda da máquina nova: cerca de 28 mensalidades, arredondado para a centena."""
+    return float(round(mensal * 28, -2))
+
+
 def tarifas(mensal: float) -> tuple[float, float, float]:
     """(diaria, semanal, mensal) com descontos típicos por período mais longo."""
     return round(mensal * 0.11, 2), round(mensal * 0.42, 2), float(mensal)

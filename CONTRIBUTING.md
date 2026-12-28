@@ -5,17 +5,11 @@ Obrigado pelo interesse! Este projeto é uma referência aberta de agente RAG co
 ## Ambiente
 
 ```bash
-cp .env.example .env            # use LLM_PROVIDER=fake e EMBEDDINGS_PROVIDER=fake para rodar sem chave
-docker compose up -d --build
-docker compose run --rm api python -m ingestion all
-docker compose --profile tools run --rm dbt build
-```
-
-Ou, sem Docker, com Python 3.12 e um Postgres com pgvector:
-
-```bash
+cp .env.example .env            # sem chave, o app roda no modo demonstração
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
+npm --prefix frontend ci
+python -m db.preparar --recriar
 pre-commit install
 ```
 
@@ -24,7 +18,7 @@ pre-commit install
 - [ ] `ruff check .` sem erros
 - [ ] `pytest` passa (unitários, sem rede)
 - [ ] `pytest -m integration` passa, se mexeu em SQL, ferramentas, fila ou dbt
-- [ ] `dbt build` passa, se mexeu nos modelos
+- [ ] `python -m db.preparar --recriar` passa, se mexeu nos modelos do dbt (roda os testes de dados)
 - [ ] Mudou prompt, ferramenta ou recuperação? Rode `python -m evals.run_eval --suites intencao retrieval` e cole o antes e depois no PR
 - [ ] Nova regra de negócio vai para `domain/` (código puro e testável), não para o prompt
 
@@ -32,7 +26,7 @@ pre-commit install
 
 1. **O LLM decide, o código calcula.** Preço, especificação, score e roteamento saem de funções determinísticas.
 2. **Identidade vem da sessão.** Nenhuma ferramenta aceita `cliente_id` ou `vendedor_id` como argumento do modelo.
-3. **Menor privilégio.** O agente só lê os marts testados pelo dbt e só escreve no schema `agent`.
+3. **Dados brutos ficam fora.** O agente só lê os marts testados pelo dbt e só escreve no schema `agent`.
 4. **Toda mudança no agente é medida.** Sem número de eval, não dá para saber se melhorou.
 
 ## Commits

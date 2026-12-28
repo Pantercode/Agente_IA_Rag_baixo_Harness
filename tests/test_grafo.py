@@ -44,7 +44,7 @@ class RetrieverFake:
 
 def deps(llm, cache=None):
     return Deps(llm=llm, embedder=HashEmbedder(64), retriever=RetrieverFake(), cache=cache,
-                memory=MemoriaFake(), agent_pool=None)
+                memory=MemoriaFake(), banco=None)
 
 
 def classe(intencao, pergunta="p"):

@@ -1,34 +1,28 @@
 # Atalhos (Linux/macOS/WSL). No Windows sem make, rode os comandos da direita.
-.PHONY: up dados dbt tudo teste integracao eval eval-completo logs down limpar
+# A API precisa estar parada para `banco`: o DuckDB aceita um processo escritor por vez.
+.PHONY: instalar banco api front teste integracao eval docker
 
-up:            ## sobe banco, API e frontend
-	docker compose up -d --build
+instalar:      ## dependências de Python e do front
+	pip install -e ".[dev]"
+	npm --prefix frontend ci
 
-dados:         ## gera dados sintéticos e indexa a base de conhecimento
-	docker compose run --rm api python -m ingestion all
+banco:         ## recria o banco DuckDB do zero (dados, dbt e base de conhecimento)
+	python -m db.preparar --recriar
 
-dbt:           ## constrói e testa os marts
-	docker compose --profile tools run --rm dbt build
+api:           ## API em http://localhost:8000
+	uvicorn backend.main:app --reload
 
-tudo: up dados dbt  ## ambiente completo do zero
+front:         ## front em http://localhost:5173, com proxy para a API
+	npm --prefix frontend run dev
 
 teste:         ## testes unitários (sem rede, sem banco)
-	docker compose run --rm api pytest
+	pytest
 
-integracao:    ## testes com Postgres real
-	docker compose run --rm -e EMBEDDINGS_PROVIDER=fake -e LLM_PROVIDER=fake api pytest -m integration
+integracao:    ## testes numa cópia do banco
+	pytest -m integration
 
 eval:          ## avaliação rápida: intenção + recuperação
-	docker compose run --rm api python -m evals.run_eval --suites intencao retrieval
+	python -m evals.run_eval --suites intencao retrieval
 
-eval-completo: ## ponta a ponta + Ragas (usa mais tokens)
-	docker compose run --rm api python -m evals.run_eval --suites agente ragas --limite 40
-
-logs:
-	docker compose logs -f api
-
-down:
-	docker compose down
-
-limpar:        ## apaga containers E o volume do banco
-	docker compose down -v
+docker:        ## tudo num container em http://localhost:8000
+	docker compose up -d --build

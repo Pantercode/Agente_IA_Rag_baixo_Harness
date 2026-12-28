@@ -1,4 +1,4 @@
-"""Busca híbrida: vetorial (pgvector/HNSW) + full-text (tsvector), fundidas por RRF,
+"""Busca híbrida: vetorial (cosseno no DuckDB) + termos (BM25), fundidas por RRF,
 com reranking opcional por cross-encoder open source."""
 
 from __future__ import annotations
@@ -7,13 +7,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
-import numpy as np
-from psycopg_pool import ConnectionPool
-
 from core.config import settings
+from core.db import Banco
 from core.llm import Embedder
 from core.logging import get_logger
-from core.text import to_tsquery_or
+from core.text import bm25, radicais
 
 log = get_logger(__name__)
 
@@ -46,8 +44,8 @@ def _cross_encoder(model_name: str):  # pragma: no cover - depende de modelo bai
 
 
 class HybridRetriever:
-    def __init__(self, pool: ConnectionPool, embedder: Embedder) -> None:
-        self.pool = pool
+    def __init__(self, db: Banco, embedder: Embedder) -> None:
+        self.db = db
         self.embedder = embedder
 
     def search(
@@ -61,30 +59,16 @@ class HybridRetriever:
         k = k or settings.retrieval_top_k
         n = settings.retrieval_candidates
         emb = embedding or self.embedder.embed([query], task="RETRIEVAL_QUERY")[0]
-        tsq = to_tsquery_or(query)
-        params = {"emb": np.asarray(emb, dtype=np.float32), "tipos": tipos, "n": n, "tsq": tsq}
-        filtro = "(%(tipos)s::text[] IS NULL OR d.tipo = ANY(%(tipos)s::text[]))"
-        with self.pool.connection() as conn:
-            vec_ids = [
-                r["id"]
-                for r in conn.execute(
-                    f"""SELECT c.id FROM knowledge.chunks c JOIN knowledge.documentos d ON d.id = c.documento_id
-                        WHERE {filtro} ORDER BY c.embedding <=> %(emb)s LIMIT %(n)s""",
-                    params,
-                )
-            ]
-            fts_ids = []
-            if tsq:
-                fts_ids = [
-                    r["id"]
-                    for r in conn.execute(
-                        f"""SELECT c.id FROM knowledge.chunks c JOIN knowledge.documentos d ON d.id = c.documento_id,
-                                   to_tsquery('public.pt_unaccent', %(tsq)s) q
-                            WHERE c.tsv @@ q AND {filtro}
-                            ORDER BY ts_rank_cd(c.tsv, q) DESC LIMIT %(n)s""",
-                        params,
-                    )
-                ]
+        with self.db.connection() as conn:
+            linhas = conn.execute(
+                """SELECT c.id, c.termos, array_cosine_distance(c.embedding, $emb::FLOAT[768]) AS dist
+                   FROM knowledge.chunks c JOIN knowledge.documentos d ON d.id = c.documento_id
+                   WHERE $tipos::VARCHAR[] IS NULL OR d.tipo = ANY($tipos::VARCHAR[])
+                   ORDER BY dist, c.id""",
+                {"emb": emb, "tipos": tipos},
+            ).fetchall()
+            vec_ids = [r["id"] for r in linhas[:n]]
+            fts_ids = bm25(radicais(query), {r["id"]: r["termos"] for r in linhas})[:n]
             fused = rrf_fuse([vec_ids, fts_ids], k=settings.rrf_k)[:n]
             if not fused:
                 return []
@@ -94,7 +78,7 @@ class HybridRetriever:
                 for r in conn.execute(
                     """SELECT c.id, c.texto, d.titulo, d.fonte, d.tipo
                        FROM knowledge.chunks c JOIN knowledge.documentos d ON d.id = c.documento_id
-                       WHERE c.id = ANY(%s)""",
+                       WHERE c.id = ANY(?)""",
                     (ids,),
                 )
             }

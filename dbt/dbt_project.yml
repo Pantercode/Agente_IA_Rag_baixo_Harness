@@ -1,5 +1,5 @@
 name: altivo
-version: "1.0.0"
+version: "2.0.0"
 config-version: 2
 profile: altivo
 
@@ -9,13 +9,15 @@ test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+flags:
+  send_anonymous_usage_stats: false
+
 models:
   altivo:
     staging:
       +materialized: view
       +schema: analytics_staging
     marts:
-      +materialized: table
+      # View: os leads criados pelo agente aparecem no painel sem rodar o dbt de novo.
+      +materialized: view
       +schema: analytics
-      # O SELECT do papel agent_runtime vem dos default privileges da migration 005,
-      # que valem para toda tabela que o dbt recria em analytics.

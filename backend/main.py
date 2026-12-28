@@ -21,7 +21,7 @@ from backend import routes_chat, routes_painel
 from backend.auth import Sessao, emitir_token, sessao_atual
 from backend.schemas import LoginDemoIn, TokenOut
 from core.config import settings
-from core.db import agent_pool, close_pools
+from core.db import banco, fechar_banco
 from core.logging import get_logger, setup_logging
 
 log = get_logger(__name__)
@@ -34,12 +34,12 @@ async def lifespan(app: FastAPI):
     log.info("api_pronta", llm=settings.llm_model, provider=settings.llm_provider)
     yield
     tracing.flush()
-    close_pools()
+    fechar_banco()
 
 
 app = FastAPI(
     title=f"{settings.brand_name} — Agente de Atendimento e Vendas",
-    version="1.0.0",
+    version="2.0.0",
     description="Agente RAG com LangGraph + Gemini: consultoria técnica, orçamento, "
                 "qualificação de leads, roteamento para vendedores e copiloto comercial.",
     lifespan=lifespan,
@@ -71,7 +71,7 @@ app.include_router(routes_painel.router)
 
 @app.get("/api/health", tags=["infra"])
 def health() -> dict:
-    with agent_pool().connection() as conn:
+    with banco().connection() as conn:
         conn.execute("SELECT 1")
         chunks = conn.execute("SELECT count(*) AS n FROM knowledge.chunks").fetchone()["n"]
     modelo = settings.llm_model if settings.llm_provider == "gemini" else settings.llm_provider
@@ -80,7 +80,7 @@ def health() -> dict:
 
 @app.get("/api/frota/resumo", tags=["catalogo"], summary="Unidades disponíveis por categoria (público)")
 def frota_resumo() -> dict:
-    with agent_pool().connection() as conn:
+    with banco().connection() as conn:
         cats = conn.execute(
             """SELECT categoria, sum(disponiveis)::int AS disponiveis, sum(total_locacao)::int AS total
                FROM analytics.fct_disponibilidade GROUP BY categoria ORDER BY total DESC"""
@@ -102,7 +102,7 @@ def me(s: Sessao = Depends(sessao_atual)) -> dict:
 def demo_usuarios() -> dict:
     if not settings.demo_mode:
         raise HTTPException(404)
-    with agent_pool().connection() as conn:
+    with banco().connection() as conn:
         clientes = conn.execute(
             "SELECT cliente_id AS id, razao_social AS nome, uf, segmento FROM analytics.dim_cliente "
             "WHERE cliente_id IN (SELECT cliente_id FROM analytics.fct_contratos WHERE status = 'ativo') "
@@ -126,8 +126,8 @@ def demo_login(body: LoginDemoIn) -> TokenOut:
         tabela, col = (("analytics.dim_cliente", "razao_social") if body.papel == "cliente"
                        else ("analytics.dim_vendedor", "nome"))
         idcol = "cliente_id" if body.papel == "cliente" else "vendedor_id"
-        with agent_pool().connection() as conn:
-            r = conn.execute(f"SELECT {col} AS nome FROM {tabela} WHERE {idcol} = %s", (body.usuario_id,)).fetchone()
+        with banco().connection() as conn:
+            r = conn.execute(f"SELECT {col} AS nome FROM {tabela} WHERE {idcol} = ?", (body.usuario_id,)).fetchone()
         if not r:
             raise HTTPException(404, "Usuário não encontrado")
         nome = r["nome"]

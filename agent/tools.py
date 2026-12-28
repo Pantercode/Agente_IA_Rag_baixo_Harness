@@ -19,8 +19,8 @@ from pydantic import BaseModel, Field, ValidationError
 from agent.context import Papel, ToolContext
 from core.llm import ToolSpec, to_jsonable
 from core.logging import get_logger
-from core.text import normalize
-from domain import produto, recomendacao, scoring, tarifas
+from core.text import normalize, parecido
+from domain import produto, recomendacao, scoring, tarifas, vendas
 
 log = get_logger(__name__)
 
@@ -94,24 +94,22 @@ class BuscarEquipamentosArgs(BaseModel):
 
 COLUNAS_MODELO = """sku, nome, categoria, energia, altura_trabalho_m, alcance_horizontal_m, capacidade_kg,
     largura_m, peso_kg, uso, terreno, nao_marca_piso, tracao_4x4, diaria, semanal, mensal,
-    unidades_locacao, unidades_disponiveis, imagem_url"""
+    unidades_locacao, unidades_disponiveis, preco_novo, novas_em_estoque, seminovas_a_venda, imagem_url"""
 
 
 def buscar_equipamentos(a: BuscarEquipamentosArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     termo = normalize(a.termo) if a.termo else None
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         rows = conn.execute(
-            f"""SELECT {COLUNAS_MODELO} FROM analytics.dim_modelo
-                WHERE (%(cat)s::text IS NULL OR categoria = %(cat)s)
-                  AND (%(en)s::text IS NULL OR energia = %(en)s)
-                  AND (%(alt)s::float IS NULL OR altura_trabalho_m >= %(alt)s)
-                  AND (%(t)s::text IS NULL OR nome_busca LIKE '%%' || %(t)s || '%%'
-                       OR word_similarity(%(t)s, nome_busca) > 0.35)
-                ORDER BY (%(t)s::text IS NOT NULL AND word_similarity(%(t)s, nome_busca) > 0.35) DESC,
-                         altura_trabalho_m, mensal
-                LIMIT %(lim)s""",
-            {"cat": a.categoria, "en": a.energia, "alt": a.altura_minima_m, "t": termo, "lim": a.limite},
+            f"""SELECT {COLUNAS_MODELO}, nome_busca FROM analytics.dim_modelo
+                WHERE ($cat::VARCHAR IS NULL OR categoria = $cat)
+                  AND ($en::VARCHAR IS NULL OR energia = $en)
+                  AND ($alt::DOUBLE IS NULL OR altura_trabalho_m >= $alt)
+                ORDER BY altura_trabalho_m, mensal""",
+            {"cat": a.categoria, "en": a.energia, "alt": a.altura_minima_m},
         ).fetchall()
+    rows = [r for r in rows if parecido(termo, r.pop("nome_busca"))] if termo else rows
+    rows = [{k: v for k, v in r.items() if k != "nome_busca"} for r in rows[: a.limite]]
     return ToolOutput({"equipamentos": rows, "total": len(rows)}, [_fonte_dados("Catálogo técnico")])
 
 
@@ -120,9 +118,9 @@ class DetalharArgs(BaseModel):
 
 
 def detalhar_equipamento(a: DetalharArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         m = conn.execute(
-            "SELECT * FROM analytics.dim_modelo WHERE sku = upper(%s)", (a.sku.strip(),)
+            "SELECT * FROM analytics.dim_modelo WHERE sku = upper(?)", (a.sku.strip(),)
         ).fetchone()
     if not m:
         return ToolOutput({"erro": f"Modelo {a.sku} não encontrado. Use buscar_equipamentos."})
@@ -137,9 +135,9 @@ class CompararArgs(BaseModel):
 
 def comparar_equipamentos(a: CompararArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     skus = [s.strip().upper() for s in a.skus]
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         rows = conn.execute(f"SELECT {COLUNAS_MODELO}, altura_plataforma_m, comprimento_m FROM analytics.dim_modelo "
-                            "WHERE sku = ANY(%s)", (skus,)).fetchall()
+                            "WHERE sku = ANY(?)", (skus,)).fetchall()
     achados = {r["sku"] for r in rows}
     comparativo = [{**r, "respostas_rapidas": produto.fatos(r)} for r in rows]
     destaques = {}
@@ -150,6 +148,7 @@ def comparar_equipamentos(a: CompararArgs, ctx: ToolContext, deps: Any) -> ToolO
             "maior_capacidade": max(rows, key=lambda r: r["capacidade_kg"])["sku"],
             "mais_compacto": min(rows, key=lambda r: r["largura_m"])["sku"],
             "menor_mensal": min(rows, key=lambda r: r["mensal"])["sku"],
+            "menor_preco_compra": min(rows, key=lambda r: r["preco_novo"])["sku"],
         }
     return ToolOutput(
         {"comparativo": comparativo, "destaques": destaques,
@@ -174,7 +173,7 @@ class RecomendarArgs(BaseModel):
 
 
 def recomendar_equipamento(a: RecomendarArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         modelos = conn.execute("SELECT * FROM analytics.dim_modelo").fetchall()
     req = recomendacao.Requisitos(**a.model_dump())
     res = recomendacao.recomendar(modelos, req)
@@ -189,20 +188,20 @@ class DisponibilidadeArgs(BaseModel):
 
 def consultar_disponibilidade(a: DisponibilidadeArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     uf = a.uf.upper()
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         rows = conn.execute(
             """SELECT filial_codigo, filial_nome, filial_uf, disponiveis, locados, manutencao,
                       utilizacao_pct, proxima_liberacao,
-                      (filial_uf = %(uf)s) AS mesma_uf
+                      (filial_uf = $uf) AS mesma_uf
                FROM analytics.fct_disponibilidade
-               WHERE sku = upper(%(sku)s) AND %(uf)s = ANY(ufs_atendidas)
-               ORDER BY (filial_uf = %(uf)s) DESC, disponiveis DESC""",
+               WHERE sku = upper($sku) AND $uf = ANY(ufs_atendidas)
+               ORDER BY (filial_uf = $uf) DESC, disponiveis DESC""",
             {"sku": a.sku.strip(), "uf": uf},
         ).fetchall()
         if not rows:  # fora da área: mostra a rede inteira
             rows = conn.execute(
                 """SELECT filial_codigo, filial_nome, filial_uf, disponiveis, proxima_liberacao, false AS mesma_uf
-                   FROM analytics.fct_disponibilidade WHERE sku = upper(%s) AND disponiveis > 0
+                   FROM analytics.fct_disponibilidade WHERE sku = upper(?) AND disponiveis > 0
                    ORDER BY disponiveis DESC LIMIT 3""",
                 (a.sku.strip(),),
             ).fetchall()
@@ -222,16 +221,14 @@ class OrcamentoArgs(BaseModel):
 
 
 def simular_orcamento(a: OrcamentoArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         m = conn.execute(
-            "SELECT sku, nome, diaria, semanal, mensal, peso_kg FROM analytics.dim_modelo WHERE sku = upper(%s)",
+            "SELECT sku, nome, diaria, semanal, mensal, peso_kg FROM analytics.dim_modelo WHERE sku = upper(?)",
             (a.sku.strip(),),
         ).fetchone()
         if not m:
             return ToolOutput({"erro": f"Modelo {a.sku} não encontrado."})
-        mesma_uf = bool(conn.execute(
-            "SELECT 1 FROM analytics.dim_filial WHERE uf = %s LIMIT 1", (a.uf.upper(),)
-        ).fetchone())
+        mesma_uf = _mesma_uf(conn, a.uf)
     t = tarifas.Tarifa(m["diaria"], m["semanal"], m["mensal"])
     res = tarifas.simular_orcamento(t, m["peso_kg"], a.quantidade, a.dias, mesma_uf)
     return ToolOutput({"modelo": f"{m['nome']} ({m['sku']})", **res}, [_fonte_dados("Tabela de tarifas")])
@@ -243,16 +240,77 @@ class SeminovosArgs(BaseModel):
 
 
 def listar_seminovos(a: SeminovosArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         rows = conn.execute(
             """SELECT sku, modelo_nome, categoria, energia, ano, horimetro, preco_venda,
                       filial_codigo, filial_cidade, filial_uf
                FROM analytics.fct_seminovos
-               WHERE (%(c)s::text IS NULL OR categoria = %(c)s)
-               ORDER BY (filial_uf = %(uf)s) DESC NULLS LAST, preco_venda LIMIT 10""",
+               WHERE ($c::VARCHAR IS NULL OR categoria = $c)
+               ORDER BY (filial_uf = $uf) DESC NULLS LAST, preco_venda LIMIT 10""",
             {"c": a.categoria, "uf": a.uf.upper() if a.uf else None},
         ).fetchall()
     return ToolOutput({"seminovos": rows}, [_fonte_dados("Estoque de seminovos")])
+
+
+def _mesma_uf(conn: Any, uf: str) -> bool:
+    return bool(conn.execute("SELECT 1 FROM analytics.dim_filial WHERE uf = ? LIMIT 1", (uf.upper(),)).fetchone())
+
+
+class CompraArgs(BaseModel):
+    sku: str = Field(min_length=3, max_length=12)
+    condicao: Literal["nova", "seminova"] = "nova"
+    quantidade: int = Field(1, ge=1, le=20)
+    uf: str = UF
+    parcelas: int | None = Field(None, ge=2, le=48, description="Vazio = à vista. Nova até 48x, seminova até 12x")
+
+
+def simular_compra(a: CompraArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
+    sku, uf = a.sku.strip().upper(), a.uf.upper()
+    if a.parcelas and a.parcelas > vendas.MAX_PARCELAS[a.condicao]:
+        return ToolOutput({"erro": "parcelas_acima_do_limite",
+                           "acao": f"Máquina {a.condicao} é parcelada em até {vendas.MAX_PARCELAS[a.condicao]} vezes."})
+    with deps.banco.connection() as conn:
+        m = conn.execute("SELECT sku, nome, categoria, imagem_url, peso_kg, preco_novo FROM analytics.dim_modelo "
+                         "WHERE sku = ?", (sku,)).fetchone()
+        if not m:
+            return ToolOutput({"erro": f"Modelo {a.sku} não encontrado."})
+        mesma_uf = _mesma_uf(conn, uf)
+        if a.condicao == "nova":
+            precos = [m["preco_novo"]] * a.quantidade
+            estoque = conn.execute(
+                "SELECT coalesce(sum(quantidade), 0)::INT AS n FROM analytics.fct_estoque_novos "
+                "WHERE sku = ? AND ? = ANY(ufs_atendidas)", (sku, uf)).fetchone()["n"]
+            entrega = {"em_estoque_na_regiao": estoque,
+                       "prazo": "pronta entrega" if estoque >= a.quantidade
+                       else f"sob encomenda, cerca de {vendas.PRAZO_ENCOMENDA_DIAS} dias"}
+        else:
+            unidades = conn.execute(
+                "SELECT ano, horimetro, preco_venda, filial_cidade, filial_uf FROM analytics.fct_seminovos "
+                "WHERE sku = ? ORDER BY preco_venda LIMIT ?", (sku, a.quantidade)).fetchall()
+            if len(unidades) < a.quantidade:
+                return ToolOutput({"erro": "seminovos_insuficientes",
+                                   "acao": f"Há {len(unidades)} unidade(s) seminova(s) da {sku} à venda. "
+                                           "Posso simular a compra de uma nova."})
+            precos, entrega = [u["preco_venda"] for u in unidades], {"unidades": unidades}
+    res = vendas.simular_compra(precos, m["peso_kg"], a.condicao, mesma_uf, a.parcelas)
+    return ToolOutput({"modelo": f"{m['nome']} ({sku})", "sku": sku, "categoria": m["categoria"],
+                       "imagem_url": m["imagem_url"], **res, **entrega}, [_fonte_dados("Tabela de venda")])
+
+
+class AlugarOuComprarArgs(BaseModel):
+    sku: str = Field(min_length=3, max_length=12)
+    meses: int = Field(ge=1, le=60, description="Por quantos meses a máquina será usada")
+
+
+def alugar_ou_comprar(a: AlugarOuComprarArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
+    with deps.banco.connection() as conn:
+        m = conn.execute("SELECT sku, nome, diaria, semanal, mensal, preco_novo FROM analytics.dim_modelo "
+                         "WHERE sku = upper(?)", (a.sku.strip(),)).fetchone()
+    if not m:
+        return ToolOutput({"erro": f"Modelo {a.sku} não encontrado."})
+    res = vendas.alugar_ou_comprar(tarifas.Tarifa(m["diaria"], m["semanal"], m["mensal"]), m["preco_novo"], a.meses)
+    return ToolOutput({"modelo": f"{m['nome']} ({m['sku']})", "sku": m["sku"], **res},
+                      [_fonte_dados("Comparativo aluguel x compra")])
 
 
 # =============================================================================
@@ -261,6 +319,7 @@ def listar_seminovos(a: SeminovosArgs, ctx: ToolContext, deps: Any) -> ToolOutpu
 
 
 class LeadArgs(BaseModel):
+    modalidade: Literal["locacao", "compra"] | None = Field(None, description="O cliente quer alugar ou comprar")
     nome_contato: str | None = Field(None, max_length=120)
     empresa: str | None = Field(None, max_length=160)
     email: str | None = Field(None, max_length=160, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -280,9 +339,10 @@ class LeadArgs(BaseModel):
 
 def registrar_lead(a: LeadArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     novos = {k: v for k, v in a.model_dump().items() if v is not None}
-    with deps.agent_pool.connection() as conn:
-        atual = conn.execute("SELECT * FROM agent.leads WHERE conversa_id = %s", (ctx.conversa_id,)).fetchone()
+    with deps.banco.connection(escrita=True) as conn:
+        atual = conn.execute("SELECT * FROM agent.leads WHERE conversa_id = ?", (ctx.conversa_id,)).fetchone()
         nec = dict((atual or {}).get("necessidade") or {})
+        modalidade = novos.get("modalidade") or (atual or {}).get("modalidade") or "locacao"
         for k in ("sku_interesse", "quantidade", "dias", "prazo_inicio_dias", "resumo_necessidade"):
             if k in novos:
                 nec[k] = novos[k]
@@ -294,7 +354,7 @@ def registrar_lead(a: LeadArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
         cliente = None
         if ctx.papel == "cliente" and ctx.usuario_id:
             cliente = conn.execute(
-                "SELECT razao_social, segmento, uf, vendedor_id FROM analytics.dim_cliente WHERE cliente_id = %s",
+                "SELECT razao_social, segmento, uf, vendedor_id FROM analytics.dim_cliente WHERE cliente_id = ?",
                 (ctx.usuario_id,),
             ).fetchone()
             if cliente:
@@ -305,12 +365,14 @@ def registrar_lead(a: LeadArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
         categoria, valor = (atual or {}).get("categoria"), (atual or {}).get("valor_estimado")
         if nec.get("sku_interesse"):
             m = conn.execute(
-                "SELECT categoria, diaria, semanal, mensal, peso_kg FROM analytics.dim_modelo WHERE sku = upper(%s)",
+                "SELECT categoria, diaria, semanal, mensal, preco_novo, peso_kg FROM analytics.dim_modelo WHERE sku = upper(?)",
                 (nec["sku_interesse"],),
             ).fetchone()
             if m:
                 categoria = m["categoria"]
-                if nec.get("dias"):
+                if modalidade == "compra":
+                    valor = m["preco_novo"] * (nec.get("quantidade") or 1)
+                elif nec.get("dias"):
                     sim = tarifas.simular_orcamento(
                         tarifas.Tarifa(m["diaria"], m["semanal"], m["mensal"]), m["peso_kg"],
                         nec.get("quantidade") or 1, nec["dias"], True,
@@ -327,11 +389,12 @@ def registrar_lead(a: LeadArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
             cliente_existente=cliente is not None,
         ))
         row = conn.execute(
-            """INSERT INTO agent.leads (conversa_id, cliente_id, nome_contato, empresa, email, telefone, uf, cidade,
+            """INSERT INTO agent.leads (conversa_id, cliente_id, modalidade, nome_contato, empresa, email, telefone, uf, cidade,
                    segmento, necessidade, modelo_sugerido, categoria, valor_estimado, score, temperatura, status)
-               VALUES (%(conv)s, %(cli)s, %(nome_contato)s, %(empresa)s, %(email)s, %(telefone)s, %(uf)s, %(cidade)s,
-                   %(segmento)s, %(nec)s, %(sku)s, %(cat)s, %(valor)s, %(score)s, %(temp)s, 'qualificado')
+               VALUES ($conv, $cli, $modalidade, $nome_contato, $empresa, $email, $telefone, $uf, $cidade,
+                   $segmento, $nec, $sku, $cat, $valor, $score, $temp, 'qualificado')
                ON CONFLICT (conversa_id) DO UPDATE SET
+                   modalidade = EXCLUDED.modalidade,
                    nome_contato = EXCLUDED.nome_contato, empresa = EXCLUDED.empresa, email = EXCLUDED.email,
                    telefone = EXCLUDED.telefone, uf = EXCLUDED.uf, cidade = EXCLUDED.cidade,
                    segmento = EXCLUDED.segmento, necessidade = EXCLUDED.necessidade,
@@ -339,14 +402,14 @@ def registrar_lead(a: LeadArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
                    valor_estimado = EXCLUDED.valor_estimado, score = EXCLUDED.score,
                    temperatura = EXCLUDED.temperatura, atualizado_em = now()
                RETURNING id""",
-            {**campos, "conv": ctx.conversa_id, "cli": ctx.usuario_id if ctx.papel == "cliente" else None,
+            {**campos, "modalidade": modalidade, "conv": ctx.conversa_id, "cli": ctx.usuario_id if ctx.papel == "cliente" else None,
              "nec": json.dumps(nec, ensure_ascii=False), "sku": nec.get("sku_interesse"), "cat": categoria,
              "valor": valor, "score": sc["score"], "temp": sc["temperatura"]},
         ).fetchone()
     faltando = [k for k in ("empresa", "uf") if not campos[k]]
     if not (campos["email"] or campos["telefone"]):
         faltando.append("telefone ou e-mail")
-    lead = {"lead_id": str(row["id"]), **sc, "valor_estimado": valor, "faltando_para_encaminhar": faltando}
+    lead = {"lead_id": str(row["id"]), "modalidade": modalidade, **sc, "valor_estimado": valor, "faltando_para_encaminhar": faltando}
     return ToolOutput(lead, eventos=[{"tipo": "lead_atualizado", **to_jsonable(lead)}])
 
 
@@ -379,11 +442,11 @@ class MeusContratosArgs(BaseModel):
 def meus_contratos(a: MeusContratosArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     if ctx.papel != "cliente" or not ctx.usuario_id:
         return ToolOutput({"erro": "login_necessario"})
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         rows = conn.execute(
             """SELECT contrato_id, tipo, status, inicio, fim, valor_total, skus, unidades, filial_codigo, vendedor_nome
                FROM analytics.fct_contratos
-               WHERE cliente_id = %s AND (%s::text IS NULL OR status = %s)
+               WHERE cliente_id = ? AND (?::VARCHAR IS NULL OR status = ?)
                ORDER BY inicio DESC LIMIT 10""",
             (ctx.usuario_id, a.status, a.status),
         ).fetchall()
@@ -401,12 +464,12 @@ class PainelArgs(BaseModel):
 
 
 def painel_vendas(a: PainelArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         if a.escopo == "equipe" and ctx.papel == "gestor":
             mensal = conn.execute(
                 """SELECT mes, round(sum(receita)::numeric, 2) AS receita, sum(contratos) AS contratos
                    FROM analytics.fct_receita_mensal
-                   WHERE mes >= date_trunc('month', current_date) - make_interval(months => (%s)::int - 1)
+                   WHERE mes >= date_trunc('month', current_date) - to_months(?::INT - 1)
                    GROUP BY mes ORDER BY mes""",
                 (a.meses,),
             ).fetchall()
@@ -420,7 +483,7 @@ def painel_vendas(a: PainelArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
             categorias = conn.execute(
                 """SELECT categoria, round(sum(receita)::numeric, 2) AS receita
                    FROM analytics.fct_receita_mensal
-                   WHERE mes >= date_trunc('month', current_date) - make_interval(months => (%s)::int - 1)
+                   WHERE mes >= date_trunc('month', current_date) - to_months(?::INT - 1)
                    GROUP BY categoria ORDER BY receita DESC""",
                 (a.meses,),
             ).fetchall()
@@ -428,15 +491,15 @@ def painel_vendas(a: PainelArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
         else:
             perfil = conn.execute(
                 """SELECT nome, nivel, filial_codigo, meta_mensal, receita_mes_atual, conversao_90d, leads_abertos
-                   FROM analytics.dim_vendedor WHERE vendedor_id = %s""",
+                   FROM analytics.dim_vendedor WHERE vendedor_id = ?""",
                 (ctx.usuario_id,),
             ).fetchone()
             hist = conn.execute(
                 """SELECT mes, receita, meta_mensal, atingimento_pct, leads, ganhos, conversao_pct,
                           mediana_min_resposta
                    FROM analytics.fct_desempenho_vendedor
-                   WHERE vendedor_id = %s
-                     AND mes >= date_trunc('month', current_date) - make_interval(months => (%s)::int - 1)
+                   WHERE vendedor_id = ?
+                     AND mes >= date_trunc('month', current_date) - to_months(?::INT - 1)
                    ORDER BY mes""",
                 (ctx.usuario_id, a.meses),
             ).fetchall()
@@ -452,11 +515,11 @@ class OcupacaoArgs(BaseModel):
 
 
 def ocupacao_frota(a: OcupacaoArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         filial = a.filial_codigo.upper() if a.filial_codigo else None
         if not filial and ctx.papel == "vendedor":
             r = conn.execute(
-                "SELECT filial_codigo FROM analytics.dim_vendedor WHERE vendedor_id = %s", (ctx.usuario_id,)
+                "SELECT filial_codigo FROM analytics.dim_vendedor WHERE vendedor_id = ?", (ctx.usuario_id,)
             ).fetchone()
             filial = r and r["filial_codigo"]
         rows = conn.execute(
@@ -464,8 +527,8 @@ def ocupacao_frota(a: OcupacaoArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
                       sum(locados) AS locados, sum(manutencao) AS manutencao,
                       round(100.0 * sum(locados) / nullif(sum(total_locacao), 0), 1) AS utilizacao_pct
                FROM analytics.fct_disponibilidade
-               WHERE (%(f)s::text IS NULL OR filial_codigo = %(f)s)
-                 AND (%(c)s::text IS NULL OR categoria = %(c)s)
+               WHERE ($f::VARCHAR IS NULL OR filial_codigo = $f)
+                 AND ($c::VARCHAR IS NULL OR categoria = $c)
                GROUP BY categoria ORDER BY utilizacao_pct DESC NULLS LAST""",
             {"f": filial, "c": a.categoria},
         ).fetchall()
@@ -482,14 +545,14 @@ class FilaArgs(BaseModel):
 
 def minha_fila(a: FilaArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     status = ["aberto", "aceito", "concluido"] if a.incluir_concluidos else ["aberto", "aceito"]
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         rows = conn.execute(
             """SELECT h.id AS handoff_id, h.prioridade, h.status, h.sla_primeiro_contato,
                       h.sla_primeiro_contato < now() AND h.status = 'aberto' AS sla_estourado,
                       h.vendedor_id, l.empresa, l.nome_contato, l.uf, l.modelo_sugerido, l.valor_estimado,
                       l.score, l.temperatura, h.briefing, h.criado_em
                FROM agent.handoffs h JOIN agent.leads l ON l.id = h.lead_id
-               WHERE h.status = ANY(%(st)s) AND (%(gestor)s OR h.vendedor_id = %(vid)s)
+               WHERE h.status = ANY($st) AND ($gestor OR h.vendedor_id = $vid)
                ORDER BY CASE h.prioridade WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END,
                         h.sla_primeiro_contato
                LIMIT 20""",
@@ -504,12 +567,12 @@ class OportunidadesArgs(BaseModel):
 
 def oportunidades(a: OportunidadesArgs, ctx: ToolContext, deps: Any) -> ToolOutput:
     gestor = ctx.papel == "gestor"
-    with deps.agent_pool.connection() as conn:
+    with deps.banco.connection() as conn:
         if a.tipo == "renovacoes":
             rows = conn.execute(
                 """SELECT contrato_id, razao_social, segmento, vendedor_nome, skus, unidades, valor_total,
                           fim, dias_para_vencer
-                   FROM analytics.fct_renovacoes WHERE %s OR vendedor_id = %s
+                   FROM analytics.fct_renovacoes WHERE ? OR vendedor_id = ?
                    ORDER BY dias_para_vencer, valor_total DESC LIMIT 15""",
                 (gestor, ctx.usuario_id),
             ).fetchall()
@@ -528,7 +591,7 @@ def oportunidades(a: OportunidadesArgs, ctx: ToolContext, deps: Any) -> ToolOutp
                    FROM analytics.fct_funil_leads
                    WHERE em_aberto AND primeiro_contato_em IS NULL
                      AND criado_em < now() - interval '2 hours'
-                     AND (%s OR vendedor_id = %s)
+                     AND (? OR vendedor_id = ?)
                    ORDER BY criado_em LIMIT 15""",
                 (gestor, ctx.usuario_id),
             ).fetchall()
@@ -566,6 +629,12 @@ TOOLS: dict[str, Tool] = {
              OrcamentoArgs, simular_orcamento, TODOS),
         Tool("listar_seminovos", "Equipamentos seminovos à venda, com preço, ano e filial.",
              SeminovosArgs, listar_seminovos, TODOS),
+        Tool("simular_compra",
+             "Simula a COMPRA de máquina nova ou seminova: descontos, frete de entrega, à vista ou financiada, e prazo. Resultado é estimativa.",
+             CompraArgs, simular_compra, TODOS),
+        Tool("alugar_ou_comprar",
+             "Compara o custo de alugar com o de comprar um modelo pelo tempo de uso informado e diz qual compensa.",
+             AlugarOuComprarArgs, alugar_ou_comprar, TODOS),
         Tool("registrar_lead",
              "Registra/atualiza os dados do cliente e da necessidade nesta conversa. Chame sempre que o cliente informar empresa, contato, UF, modelo, quantidade, prazo ou duração.",
              LeadArgs, registrar_lead, EXTERNOS),

@@ -142,6 +142,7 @@ def recomendar(modelos: list[dict], req: Requisitos, limite: int = 3) -> dict[st
                 "capacidade_kg": int(_f(r.modelo, "capacidade_kg")),
                 "largura_m": _f(r.modelo, "largura_m"),
                 "mensal": _f(r.modelo, "mensal"),
+                "preco_novo": _f(r.modelo, "preco_novo"),
                 "imagem_url": r.modelo.get("imagem_url"),
                 "pontuacao": r.pontuacao,
                 "motivos": r.motivos,

@@ -2,7 +2,7 @@
 
 Suítes (combine à vontade):
     intencao   - classificador acerta a intenção?                      (LLM rápido; barato)
-    retrieval  - a fonte esperada aparece no top-k? hit@k e MRR       (embeddings + Postgres)
+    retrieval  - a fonte esperada aparece no top-k? hit@k e MRR       (embeddings + banco)
     agente     - ponta a ponta: chamou a ferramenta certa? a resposta  (LLM completo; mais caro)
                  contém o fato esperado?
     ragas      - faithfulness, answer relevancy, context precision     (LLM-juiz; o mais caro)
@@ -30,7 +30,7 @@ from agent.classifier import classificar
 from agent.deps import default_deps
 from agent.service import AgentService
 from core.config import settings
-from core.db import agent_pool
+from core.db import banco
 from core.logging import setup_logging
 from core.text import normalize
 from evals.perguntas import todas
@@ -73,7 +73,7 @@ def suite_retrieval(itens, deps, k: int = 5) -> dict:
 
 
 def _usuario_demo(papel: str) -> int | None:
-    with agent_pool().connection() as conn:
+    with banco().connection() as conn:
         if papel == "cliente":
             r = conn.execute("SELECT cliente_id AS id FROM analytics.fct_contratos WHERE status = 'ativo' "
                              "ORDER BY cliente_id LIMIT 1").fetchone()
@@ -146,11 +146,11 @@ def suite_ragas(itens, deps) -> dict:  # pragma: no cover - depende de API exter
 
 
 def salvar(execucao_id: str, suite: str, metricas: dict) -> None:
-    with agent_pool().connection() as conn:
+    with banco().connection(escrita=True) as conn:
         for nome, (valor, n, det) in metricas.items():
             conn.execute(
                 """INSERT INTO agent.avaliacoes (execucao_id, suite, metrica, valor, amostras, detalhes)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                   VALUES (?, ?, ?, ?, ?, ?)""",
                 (execucao_id, suite, nome, valor, n, json.dumps(det, ensure_ascii=False, default=str)),
             )
 

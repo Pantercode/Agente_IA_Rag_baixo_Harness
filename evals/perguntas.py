@@ -26,7 +26,7 @@ def P(pergunta, intencao, *, ferramentas=(), fonte=None, deve_conter=(), referen
 K = ["buscar_conhecimento"]
 FAQ, POL, ENT, SUP = "docs/faq.md", "docs/politica-de-locacao.md", "docs/entrega-e-retirada.md", "docs/suporte-e-manutencao.md"
 GUIA, NORMAS, TREI = "docs/guia-escolha-de-equipamentos.md", "docs/seguranca-e-normas.md", "docs/treinamentos.md"
-SEMI, SOBRE = "docs/seminovos.md", "docs/sobre-a-altivo.md"
+SEMI, SOBRE, NOVAS = "docs/seminovos.md", "docs/sobre-a-altivo.md", "docs/venda-de-maquinas-novas.md"
 
 BASE = [
     # ---------------------------------------------------------------- políticas e FAQ
@@ -133,6 +133,15 @@ BASE = [
       referencia="Sim, após avaliação.", tema="seminovos"),
     P("Vocês vendem plataforma usada?", "comercial", ferramentas=["listar_seminovos", "buscar_conhecimento"], tema="seminovos"),
     P("Tem manipulador telescópico seminovo à venda?", "comercial", ferramentas=["listar_seminovos"], tema="seminovos"),
+    # ---------------------------------------------------------------- venda
+    P("Qual a garantia de uma máquina nova?", "conhecimento", ferramentas=K, fonte=NOVAS, deve_conter=["12 meses"],
+      referencia="12 meses para a máquina e 6 meses para as baterias.", tema="venda"),
+    P("Em quantas vezes posso financiar uma máquina nova?", "conhecimento", ferramentas=K, fonte=NOVAS, deve_conter=["48"],
+      referencia="Em até 48 vezes, por bancos parceiros.", tema="venda"),
+    P("Quero comprar uma TE-08 nova em Campinas, quanto custa?", "comercial", ferramentas=["simular_compra"], deve_conter=["R$"], tema="venda"),
+    P("Quanto fica comprar a MV-08 em 24 vezes em SP?", "comercial", ferramentas=["simular_compra"], deve_conter=["24", "parcela"], tema="venda"),
+    P("Vale mais a pena alugar ou comprar a TE-10 para usar 6 meses?", "comercial", ferramentas=["alugar_ou_comprar"], deve_conter=["alugar"], tema="venda"),
+    P("Compensa alugar ou comprar a TE-10 por 36 meses?", "comercial", ferramentas=["alugar_ou_comprar"], deve_conter=["comprar"], tema="venda"),
     # ---------------------------------------------------------------- recomendação (motor técnico)
     P("Preciso trocar luminárias a 9 m de altura num galpão com piso epóxi", "tecnico",
       ferramentas=["recomendar_equipamento"], deve_conter=["TE-10", "MV-10P"], tema="recomendacao"),

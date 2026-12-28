@@ -218,6 +218,7 @@ h1, h2, h4, h5 { font-family: var(--cond); font-weight: 600; letter-spacing: 0.0
 .rec-motivo { font-size: 0.86rem; margin: 0.35rem 0 0; }
 .alerta { font-size: 0.8rem; color: #ffb38f; margin: 0.3rem 0 0; padding-left: 0.6rem; border-left: 2px solid var(--alerta); }
 .orc dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0; font-size: 0.9rem; }
+.orc-linha { display: contents; }
 .orc dt { color: var(--suave); }
 .orc dd { margin: 0; text-align: right; }
 .orc-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--borda-forte); }

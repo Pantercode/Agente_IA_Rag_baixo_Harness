@@ -13,6 +13,13 @@ const ROTULO_METRICA: Record<string, string> = {
   context_precision: "Precisão do contexto (Ragas)",
 };
 
+const TIPO: Record<string, string> = {
+  locacao: "Locação",
+  venda_nova: "Venda de novas",
+  venda_seminovo: "Venda de seminovas",
+  treinamento: "Treinamentos",
+};
+
 interface Resumo {
   escopo: string;
   receita_mes_atual: number;
@@ -68,6 +75,7 @@ export function Painel({ sessao }: { sessao: Sessao }) {
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [serie, setSerie] = useState<any[]>([]);
   const [categorias, setCategorias] = useState<any[]>([]);
+  const [tipos, setTipos] = useState<any[]>([]);
   const [ocupacao, setOcupacao] = useState<any[]>([]);
   const [ranking, setRanking] = useState<any[]>([]);
   const [fila, setFila] = useState<any[]>([]);
@@ -82,10 +90,11 @@ export function Painel({ sessao }: { sessao: Sessao }) {
   const carregar = useCallback(async () => {
     try {
       setErro(null);
-      const [r, s, c, o, f, eq] = await Promise.all([
+      const [r, s, c, t, o, f, eq] = await Promise.all([
         api.get<Resumo>(sessao, "/api/painel/resumo"),
         api.get<any[]>(sessao, "/api/painel/receita-mensal?meses=12"),
         api.get<any[]>(sessao, "/api/painel/receita-categoria?meses=3"),
+        api.get<any[]>(sessao, "/api/painel/receita-tipo?meses=3"),
         api.get<any[]>(sessao, "/api/painel/ocupacao"),
         api.get<any[]>(sessao, "/api/handoffs"),
         api.get<any>(sessao, "/api/fila"),
@@ -93,6 +102,7 @@ export function Painel({ sessao }: { sessao: Sessao }) {
       setResumo(r);
       setSerie(s);
       setCategorias(c);
+      setTipos(t);
       setOcupacao(o);
       setFila(f);
       setEquipe(eq);
@@ -134,6 +144,8 @@ export function Painel({ sessao }: { sessao: Sessao }) {
   if (!resumo) return <p className="nota painel-erro">Carregando painel…</p>;
 
   const totalCat = categorias.reduce((a, c) => a + c.receita, 0) || 1;
+
+  const totalTipo = tipos.reduce((a, t) => a + t.receita, 0) || 1;
 
   return (
     <div className="painel">
@@ -204,6 +216,21 @@ export function Painel({ sessao }: { sessao: Sessao }) {
                   <i style={{ width: `${(c.receita / totalCat) * 100}%` }} />
                 </span>
                 <span>{brl(c.receita)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="bloco">
+          <h2>Locação e venda, 3 meses</h2>
+          <ul className="cat">
+            {tipos.map((t) => (
+              <li key={t.tipo}>
+                <span>{TIPO[t.tipo] ?? t.tipo}</span>
+                <span className="cat-barra">
+                  <i style={{ width: `${(t.receita / totalTipo) * 100}%` }} />
+                </span>
+                <span>{brl(t.receita)}</span>
               </li>
             ))}
           </ul>

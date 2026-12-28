@@ -1,7 +1,7 @@
 -- Une o histórico do CRM com os leads gerados pelo agente.
 with crm as (
     select
-        'crm-' || id::text as lead_id,
+        'crm-' || id::varchar as lead_id,
         'crm' as origem_sistema,
         origem,
         cliente_id,
@@ -9,7 +9,7 @@ with crm as (
         segmento,
         uf,
         categoria,
-        valor_estimado::float as valor_estimado,
+        valor_estimado::double as valor_estimado,
         null::int as score,
         status,
         criado_em,
@@ -19,7 +19,7 @@ with crm as (
 ),
 agente as (
     select
-        'agt-' || l.id::text as lead_id,
+        'agt-' || l.id::varchar as lead_id,
         'agente' as origem_sistema,
         'agente' as origem,
         l.cliente_id,
@@ -27,7 +27,7 @@ agente as (
         l.segmento,
         l.uf,
         l.categoria,
-        l.valor_estimado::float,
+        l.valor_estimado::double,
         l.score::int,
         coalesce(h.resultado, l.status) as status,
         l.criado_em,

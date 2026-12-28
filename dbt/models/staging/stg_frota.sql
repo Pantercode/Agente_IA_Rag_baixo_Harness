@@ -6,5 +6,5 @@ select
     ano,
     horimetro,
     status,
-    preco_venda::float as preco_venda
+    preco_venda::double as preco_venda
 from {{ source('app', 'frota') }}

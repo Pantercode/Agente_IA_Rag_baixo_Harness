@@ -19,12 +19,12 @@ Interessam especialmente:
 | Modelo forja identidade | `cliente_id` e `vendedor_id` só vêm do token | `agent/context.py`, `backend/auth.py` |
 | SQL gerado pelo modelo | Proibido: SQL fixo e parametrizado | `agent/tools.py` |
 | Conteúdo recuperado com instruções | Marcado como dado, com regra explícita no prompt | `agent/prompts.py` |
-| Acesso a dados brutos | Papel `agent_runtime` sem acesso ao schema `app` | `db/migrations/005_permissoes.sql` |
+| Acesso a dados brutos | Consultas só aos marts, conferido por teste (o DuckDB não tem papéis por usuário) | `tests/test_seguranca.py` |
 | Abuso / custo | Rate limit, limite de passos, tamanho máximo da pergunta | `backend/ratelimit.py`, `agent/graph.py` |
-| Condição de corrida na fila | `pg_advisory_xact_lock` | `agent/fila.py` |
+| Condição de corrida na fila | Transações de escrita serializadas | `core/db.py` |
 
 ## Em produção
 
 - Troque o login de demonstração (`DEMO_MODE=false`) por OIDC ou JWT do seu provedor de identidade.
-- Gere um `SESSION_SECRET` forte e guarde-o num cofre de segredos.
+- Gere um `SESSION_SECRET` forte. Com `DEMO_MODE=false`, a API não inicia com o valor padrão.
 - Coloque a API atrás de TLS e use um rate limit distribuído (Redis) quando houver múltiplas réplicas.

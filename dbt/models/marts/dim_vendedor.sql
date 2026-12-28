@@ -27,7 +27,7 @@ select
     coalesce(c.ganhos_90d, 0) as ganhos_90d,
     coalesce(c.fechados_90d, 0) as fechados_90d,
     case when coalesce(c.fechados_90d, 0) >= 5
-         then round(c.ganhos_90d::numeric / c.fechados_90d, 3)::float else 0.2 end as conversao_90d,
+         then round(c.ganhos_90d::numeric / c.fechados_90d, 3)::double else 0.2 end as conversao_90d,
     coalesce(a.leads_abertos, 0) as leads_abertos,
     coalesce(m.receita_mes_atual, 0) as receita_mes_atual
 from {{ ref('stg_vendedores') }} v

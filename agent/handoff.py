@@ -1,7 +1,8 @@
 """Passagem de bastão para o vendedor humano.
 
-Fluxo: valida o lead -> trava a fila -> roteia (domain.roteamento) considerando quem tem vaga
--> se ninguém tem vaga, entra na fila com posição -> gera briefing -> grava -> notifica.
+Fluxo: valida o lead -> gera o briefing -> abre transação de escrita -> roteia (domain.roteamento)
+considerando quem tem vaga -> se ninguém tem vaga, entra na fila com posição -> grava -> notifica.
+O briefing chama o modelo, por isso fica fora da transação.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import httpx
 from agent import fila
 from agent.context import ToolContext
 from core.config import settings
+from core.db import Conexao
 from core.llm import to_jsonable
 from core.logging import get_logger
 from domain import roteamento, scoring
@@ -27,6 +29,7 @@ def _briefing_padrao(lead: dict, motivo: str) -> str:
     return (
         f"**Cliente:** {lead.get('empresa') or 'não informado'} ({lead.get('uf') or '?'}), "
         f"contato {lead.get('nome_contato') or '-'} {lead.get('telefone') or ''} {lead.get('email') or ''}\n"
+        f"**Interesse:** {'compra' if lead.get('modalidade') == 'compra' else 'locação'}\n"
         f"**Necessidade:** {nec.get('resumo_necessidade') or '-'}\n"
         f"**Recomendação técnica:** {lead.get('modelo_sugerido') or '-'}\n"
         f"**Orçamento simulado:** {lead.get('valor_estimado') or '-'}\n"
@@ -58,11 +61,28 @@ def _notificar(payload: dict) -> None:
         log.warning("webhook_handoff_falhou")
 
 
+def _ja_encaminhado(conn: Conexao, lead_id: Any) -> dict | None:
+    existente = conn.execute(
+        """SELECT h.id, h.status, h.prioridade, h.sla_primeiro_contato, v.nome
+           FROM agent.handoffs h LEFT JOIN analytics.dim_vendedor v ON v.vendedor_id = h.vendedor_id
+           WHERE h.lead_id = ? AND h.status IN ('na_fila', 'aberto', 'aceito')""",
+        (lead_id,),
+    ).fetchone()
+    if existente:
+        if existente["status"] == "na_fila":
+            return {"ja_encaminhado": True, "na_fila": True,
+                               "posicao": fila.posicao_na_fila(conn, existente["id"])}
+        return {"ja_encaminhado": True, "vendedor": existente["nome"],
+                           "prioridade": existente["prioridade"],
+                           "contato_ate": existente["sla_primeiro_contato"]}
+    return None
+
+
 def executar_handoff(motivo: str, ctx: ToolContext, deps: Any, prompt_briefing: str):
     from agent.tools import ToolOutput
 
-    with deps.agent_pool.connection() as conn:
-        lead = conn.execute("SELECT * FROM agent.leads WHERE conversa_id = %s", (ctx.conversa_id,)).fetchone()
+    with deps.banco.connection() as conn:
+        lead = conn.execute("SELECT * FROM agent.leads WHERE conversa_id = ?", (ctx.conversa_id,)).fetchone()
         if not lead:
             return ToolOutput({"erro": "lead_inexistente",
                                "acao": "Use registrar_lead com empresa, UF e telefone ou e-mail antes de encaminhar."})
@@ -70,23 +90,12 @@ def executar_handoff(motivo: str, ctx: ToolContext, deps: Any, prompt_briefing: 
             return ToolOutput({"erro": "contato_faltando",
                                "acao": "Peça telefone ou e-mail ao cliente e registre com registrar_lead."})
 
-        existente = conn.execute(
-            """SELECT h.id, h.status, h.prioridade, h.sla_primeiro_contato, v.nome
-               FROM agent.handoffs h LEFT JOIN analytics.dim_vendedor v ON v.vendedor_id = h.vendedor_id
-               WHERE h.lead_id = %s AND h.status IN ('na_fila', 'aberto', 'aceito')""",
-            (lead["id"],),
-        ).fetchone()
-        if existente:
-            if existente["status"] == "na_fila":
-                return ToolOutput({"ja_encaminhado": True, "na_fila": True,
-                                   "posicao": fila.posicao_na_fila(conn, existente["id"])})
-            return ToolOutput({"ja_encaminhado": True, "vendedor": existente["nome"],
-                               "prioridade": existente["prioridade"],
-                               "contato_ate": existente["sla_primeiro_contato"]})
+        if existente := _ja_encaminhado(conn, lead["id"]):
+            return ToolOutput(existente)
 
         carteira = None
         if lead["cliente_id"]:
-            r = conn.execute("SELECT vendedor_id FROM analytics.dim_cliente WHERE cliente_id = %s",
+            r = conn.execute("SELECT vendedor_id FROM analytics.dim_cliente WHERE cliente_id = ?",
                              (lead["cliente_id"],)).fetchone()
             carteira = r and r["vendedor_id"]
 
@@ -95,9 +104,12 @@ def executar_handoff(motivo: str, ctx: ToolContext, deps: Any, prompt_briefing: 
                                            valor_estimado=valor, vendedor_carteira_id=carteira)
         prioridade, sla = scoring.prioridade_e_sla(lead["temperatura"] or "frio", valor,
                                                    settings.lead_valor_key_account)
-        briefing = _gerar_briefing(deps, ctx, dict(lead), motivo, prompt_briefing)
 
-        fila.travar(conn)  # daqui até o commit, ninguém mais mexe na ocupação dos vendedores
+    briefing = _gerar_briefing(deps, ctx, dict(lead), motivo, prompt_briefing)
+
+    with deps.banco.connection(escrita=True) as conn:  # ninguém mais mexe na ocupação até o commit
+        if existente := _ja_encaminhado(conn, lead["id"]):  # pedido repetido enquanto o briefing era escrito
+            return ToolOutput(existente)
         vendedores, info = fila.carregar_vendedores(conn)
         decisao = roteamento.rotear(lead_rot, vendedores, settings.lead_valor_senior, settings.lead_valor_key_account)
         requisitos = {"uf": lead["uf"], "segmento": lead["segmento"], "categoria": lead["categoria"],
@@ -107,11 +119,11 @@ def executar_handoff(motivo: str, ctx: ToolContext, deps: Any, prompt_briefing: 
         h = conn.execute(
             """INSERT INTO agent.handoffs (lead_id, vendedor_id, requisitos, motivo_roteamento, briefing,
                                            prioridade, sla_primeiro_contato, status, atribuido_em)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
             (lead["id"], v.id if v else None, json.dumps(requisitos), json.dumps(motivo_json, ensure_ascii=False),
              briefing, prioridade, sla, "aberto" if v else "na_fila", datetime.now().astimezone() if v else None),
         ).fetchone()
-        conn.execute("UPDATE agent.leads SET status = 'encaminhado', atualizado_em = now() WHERE id = %s",
+        conn.execute("UPDATE agent.leads SET status = 'encaminhado', atualizado_em = now() WHERE id = ?",
                      (lead["id"],))
 
         if v is None:

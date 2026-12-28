@@ -11,14 +11,11 @@ import hashlib
 import json
 from pathlib import Path
 
-import numpy as np
-import psycopg
-from pgvector.psycopg import register_vector
-from psycopg.rows import dict_row
-
 from core.config import settings
+from core.db import Banco, Conexao
 from core.llm import Embedder, get_embedder
 from core.logging import get_logger
+from core.text import radicais
 from domain import produto
 from ingestion.chunking import chunk_document, parse_front_matter
 
@@ -83,11 +80,15 @@ def ficha_tecnica(m: dict) -> str:
         "## Tarifas de tabela",
         f"Diária R$ {m['diaria']:.2f}, semanal R$ {m['semanal']:.2f}, mensal R$ {m['mensal']:.2f}. "
         "Frete e impostos à parte; valores confirmados pelo consultor.",
+        "",
+        "## Preço de compra",
+        f"Nova: R$ {m['preco_novo']:.2f}. Também pode haver unidades seminovas à venda. "
+        "Frete e impostos à parte; valores confirmados pelo consultor.",
     ]
     return "\n".join(linhas)
 
 
-def coletar_fichas(conn: psycopg.Connection) -> list[dict]:
+def coletar_fichas(conn: Conexao) -> list[dict]:
     rows = conn.execute("SELECT * FROM app.modelos WHERE ativo ORDER BY sku").fetchall()
     return [
         {
@@ -101,12 +102,12 @@ def coletar_fichas(conn: psycopg.Connection) -> list[dict]:
     ]
 
 
-def upsert_documentos(conn: psycopg.Connection, docs: list[dict]) -> None:
+def upsert_documentos(conn: Conexao, docs: list[dict]) -> None:
     fontes = [d["fonte"] for d in docs]
     for d in docs:
         conn.execute(
             """INSERT INTO knowledge.documentos (fonte, titulo, tipo, conteudo, conteudo_hash, metadados)
-               VALUES (%(fonte)s, %(titulo)s, %(tipo)s, %(conteudo)s, %(hash)s, %(meta)s)
+               VALUES ($fonte, $titulo, $tipo, $conteudo, $hash, $meta)
                ON CONFLICT (fonte) DO UPDATE SET
                  titulo = EXCLUDED.titulo, tipo = EXCLUDED.tipo, conteudo = EXCLUDED.conteudo,
                  conteudo_hash = EXCLUDED.conteudo_hash, metadados = EXCLUDED.metadados,
@@ -115,7 +116,9 @@ def upsert_documentos(conn: psycopg.Connection, docs: list[dict]) -> None:
             {**d, "hash": _hash(d["titulo"] + d["conteudo"]), "meta": json.dumps(d["metadados"])},
         )
     # Documentos removidos da origem saem do índice.
-    conn.execute("DELETE FROM knowledge.documentos WHERE NOT (fonte = ANY(%s))", (fontes,))
+    conn.execute("DELETE FROM knowledge.chunks WHERE documento_id IN "
+                 "(SELECT id FROM knowledge.documentos WHERE NOT (fonte = ANY(?::VARCHAR[])))", (fontes,))
+    conn.execute("DELETE FROM knowledge.documentos WHERE NOT (fonte = ANY(?::VARCHAR[]))", (fontes,))
 
 
 def assinatura_embedding() -> str:
@@ -124,40 +127,40 @@ def assinatura_embedding() -> str:
     return f"{settings.embeddings_provider}:{modelo}:{settings.embedding_dim}"
 
 
-def reindexar(conn: psycopg.Connection, embedder: Embedder) -> int:
+def reindexar(db: Banco, embedder: Embedder) -> int:
     assinatura = assinatura_embedding()
-    trocou_modelo = conn.execute(
-        "SELECT 1 FROM knowledge.documentos WHERE indexado_hash IS NOT NULL "
-        "AND split_part(indexado_hash, '|', 2) <> %s LIMIT 1",
-        (assinatura,),
-    ).fetchone()
-    if trocou_modelo:
-        # Vetores de modelos diferentes não são comparáveis: o cache semântico também é invalidado.
-        conn.execute("DELETE FROM agent.cache_semantico")
-        log.warning("modelo_de_embedding_mudou_reindexando_tudo", assinatura=assinatura)
-    pendentes = conn.execute(
-        """SELECT id, titulo, tipo, conteudo, conteudo_hash, metadados FROM knowledge.documentos
-           WHERE indexado_hash IS DISTINCT FROM conteudo_hash || '|' || %s""",
-        (assinatura,),
-    ).fetchall()
+    with db.connection(escrita=True) as conn:
+        trocou_modelo = conn.execute(
+            "SELECT 1 FROM knowledge.documentos WHERE indexado_hash IS NOT NULL "
+            "AND split_part(indexado_hash, '|', 2) <> ? LIMIT 1",
+            (assinatura,),
+        ).fetchone()
+        if trocou_modelo:
+            # Vetores de modelos diferentes não são comparáveis: o cache semântico também é invalidado.
+            conn.execute("DELETE FROM agent.cache_semantico")
+            log.warning("modelo_de_embedding_mudou_reindexando_tudo", assinatura=assinatura)
+        pendentes = conn.execute(
+            """SELECT id, titulo, tipo, conteudo, conteudo_hash, metadados FROM knowledge.documentos
+               WHERE indexado_hash IS DISTINCT FROM conteudo_hash || '|' || ?""",
+            (assinatura,),
+        ).fetchall()
     total = 0
     for doc in pendentes:
         chunks = chunk_document(doc["titulo"], doc["conteudo"])
         vecs = embedder.embed([c.texto for c in chunks], task="RETRIEVAL_DOCUMENT")
-        with conn.transaction():
-            conn.execute("DELETE FROM knowledge.chunks WHERE documento_id = %s", (doc["id"],))
-            with conn.cursor() as cur:
-                cur.executemany(
-                    """INSERT INTO knowledge.chunks (documento_id, ordem, texto, embedding, metadados)
-                       VALUES (%s, %s, %s, %s, %s)""",
-                    [
-                        (doc["id"], c.ordem, c.texto, np.asarray(v, dtype=np.float32),
-                         json.dumps({**doc["metadados"], "tipo": doc["tipo"], "secao": c.secao}))
-                        for c, v in zip(chunks, vecs, strict=True)
-                    ],
-                )
+        with db.connection(escrita=True) as conn:
+            conn.execute("DELETE FROM knowledge.chunks WHERE documento_id = ?", (doc["id"],))
+            conn.inserir(
+                """INSERT INTO knowledge.chunks (documento_id, ordem, texto, embedding, termos, metadados)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                [
+                    (doc["id"], c.ordem, c.texto, list(v), radicais(c.texto),
+                     json.dumps({**doc["metadados"], "tipo": doc["tipo"], "secao": c.secao}))
+                    for c, v in zip(chunks, vecs, strict=True)
+                ],
+            )
             conn.execute(
-                "UPDATE knowledge.documentos SET indexado_hash = conteudo_hash || '|' || %s WHERE id = %s",
+                "UPDATE knowledge.documentos SET indexado_hash = conteudo_hash || '|' || ? WHERE id = ?",
                 (assinatura, doc["id"]),
             )
         total += len(chunks)
@@ -165,13 +168,11 @@ def reindexar(conn: psycopg.Connection, embedder: Embedder) -> int:
     return total
 
 
-def indexar(embedder: Embedder | None = None) -> int:
+def indexar(db: Banco, embedder: Embedder | None = None) -> int:
     embedder = embedder or get_embedder()
-    with psycopg.connect(settings.database_url, row_factory=dict_row, autocommit=True) as conn:
-        register_vector(conn)
+    with db.connection(escrita=True) as conn:
         docs = coletar_markdown() + coletar_fichas(conn)
-        with conn.transaction():
-            upsert_documentos(conn, docs)
-        n = reindexar(conn, embedder)
+        upsert_documentos(conn, docs)
+    n = reindexar(db, embedder)
     log.info("indexacao_ok", documentos=len(docs), chunks_novos=n)
     return n

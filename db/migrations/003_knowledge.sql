@@ -1,30 +1,26 @@
 -- Base de conhecimento do RAG.
+CREATE SEQUENCE knowledge.documentos_id;
+CREATE SEQUENCE knowledge.chunks_id;
 
-CREATE TABLE IF NOT EXISTS knowledge.documentos (
-    id               bigserial PRIMARY KEY,
-    fonte            text UNIQUE NOT NULL,          -- caminho do arquivo ou "modelo:SKU"
-    titulo           text NOT NULL,
-    tipo             text NOT NULL,                 -- politica, faq, guia_tecnico, ficha_tecnica, treinamento
-    conteudo         text NOT NULL,
-    conteudo_hash    text NOT NULL,
-    indexado_hash    text,                          -- "<hash do conteúdo>|<provedor:modelo:dim do embedding>"
-    metadados        jsonb NOT NULL DEFAULT '{}',
-    atualizado_em    timestamptz NOT NULL DEFAULT now()
+CREATE TABLE knowledge.documentos (
+    id               BIGINT PRIMARY KEY DEFAULT nextval('knowledge.documentos_id'),
+    fonte            VARCHAR UNIQUE NOT NULL,   -- caminho do arquivo ou "modelo:SKU"
+    titulo           VARCHAR NOT NULL,
+    tipo             VARCHAR NOT NULL,          -- politica, faq, guia_tecnico, ficha_tecnica, treinamento
+    conteudo         VARCHAR NOT NULL,
+    conteudo_hash    VARCHAR NOT NULL,
+    indexado_hash    VARCHAR,                   -- "<hash do conteúdo>|<assinatura do embedding>"
+    metadados        JSON NOT NULL DEFAULT '{}',
+    atualizado_em    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS knowledge.chunks (
-    id             bigserial PRIMARY KEY,
-    documento_id   bigint NOT NULL REFERENCES knowledge.documentos(id) ON DELETE CASCADE,
-    ordem          integer NOT NULL,
-    texto          text NOT NULL,
-    embedding      vector(768) NOT NULL,
-    tsv            tsvector GENERATED ALWAYS AS (to_tsvector('public.pt_unaccent'::regconfig, texto)) STORED,
-    metadados      jsonb NOT NULL DEFAULT '{}',
-    criado_em      timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (documento_id, ordem)
+-- Busca exata: com algumas centenas de chunks ela leva poucos milissegundos e dispensa índice HNSW.
+CREATE TABLE knowledge.chunks (
+    id             BIGINT PRIMARY KEY DEFAULT nextval('knowledge.chunks_id'),
+    documento_id   BIGINT NOT NULL,
+    ordem          INTEGER NOT NULL,
+    texto          VARCHAR NOT NULL,
+    embedding      FLOAT[768] NOT NULL,
+    termos         VARCHAR[] NOT NULL,          -- radicais sem acento, com repetição (BM25)
+    metadados      JSON NOT NULL DEFAULT '{}'
 );
-
-CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw ON knowledge.chunks
-    USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
-CREATE INDEX IF NOT EXISTS chunks_tsv_gin ON knowledge.chunks USING gin (tsv);
-CREATE INDEX IF NOT EXISTS chunks_metadados_gin ON knowledge.chunks USING gin (metadados jsonb_path_ops);

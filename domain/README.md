@@ -5,6 +5,7 @@ Regras de negócio em Python puro: não fazem I/O, não chamam LLM e não acessa
 | Arquivo | O que calcula |
 |---|---|
 | `tarifas.py` | Menor custo para cobrir N dias combinando mensal, semanal e diária (programação dinâmica, pode "sobrar" dias se sair mais barato), mais descontos por volume e frete por faixa de peso. |
+| `vendas.py` | Compra de máquina nova ou seminova (descontos, frete, parcela) e a comparação entre alugar e comprar, com as premissas no topo do arquivo. |
 | `recomendacao.py` | Filtra os modelos que não servem (altura, alcance, capacidade, largura de acesso, piso, diesel em local fechado) e ordena os que sobram. Devolve motivos e alertas de segurança. |
 | `produto.py` | Respostas prontas derivadas da ficha: passa em porta de 80 cm, quantas pessoas cabem, pode usar em local fechado, que treinamento exige etc. |
 | `scoring.py` | Score de lead de 0 a 100 com os componentes separados, e a prioridade/SLA do encaminhamento. |

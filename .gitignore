@@ -16,3 +16,6 @@ evals/resultados/*.json
 frontend/node_modules/
 frontend/dist/
 .vscode/
+.vercel/
+*.duckdb
+*.duckdb.wal

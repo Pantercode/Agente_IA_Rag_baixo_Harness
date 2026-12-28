@@ -1,9 +1,11 @@
+import re
 import time
 
 from agent import tools
 from agent.context import ToolContext
 from backend.auth import emitir_token, verificar_token
 from backend.ratelimit import SlidingWindowLimiter
+from core.db import RAIZ
 
 
 def ctx(papel="visitante", uid=None):
@@ -47,6 +49,14 @@ def test_vendedor_nao_registra_lead_de_cliente():
 def test_executor_recusa_ferramenta_fora_do_papel_mesmo_se_o_modelo_pedir():
     out = tools.executar("painel_vendas", {"escopo": "equipe"}, ctx("visitante"), deps=None)
     assert "erro" in out.data
+
+
+def test_codigo_da_api_e_do_agente_nao_consulta_dados_brutos():
+    """O DuckDB não tem papéis por usuário: esta regra substitui o GRANT que protegia o schema app."""
+    for pasta in ("agent", "backend"):
+        for arquivo in (RAIZ / pasta).glob("*.py"):
+            sql = re.search(r"\b(FROM|JOIN|INTO|UPDATE)\s+app\.\w+", arquivo.read_text(encoding="utf-8"), re.I)
+            assert not sql, f"{arquivo.name}: {sql and sql.group(0)}"
 
 
 def test_identidade_nunca_e_argumento_de_ferramenta():

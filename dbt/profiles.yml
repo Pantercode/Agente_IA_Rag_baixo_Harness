@@ -2,12 +2,9 @@ altivo:
   target: dev
   outputs:
     dev:
-      type: postgres
-      host: "{{ env_var('DBT_HOST', 'localhost') }}"
-      port: "{{ env_var('DBT_PORT', '5432') | int }}"
-      user: "{{ env_var('DBT_USER', 'altivo') }}"
-      password: "{{ env_var('DBT_PASSWORD', 'altivo') }}"
-      dbname: "{{ env_var('DBT_DBNAME', 'altivo') }}"
-      sslmode: "{{ env_var('DBT_SSLMODE', 'prefer') }}"
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '../data/altivo.duckdb') }}"
       schema: analytics
-      threads: 4
+      threads: 1
+      settings:
+        TimeZone: America/Sao_Paulo

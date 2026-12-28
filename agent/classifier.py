@@ -34,13 +34,14 @@ class Classificacao(BaseModel):
     pergunta_autonoma: str = Field(description="Pergunta reescrita para ser entendida sem o histórico")
 
 
-PROMPT = """Classifique a última mensagem de um usuário do assistente de uma locadora de plataformas
+PROMPT = """Classifique a última mensagem de um usuário do assistente de uma empresa que aluga e vende plataformas
 elevatórias, manipuladores telescópicos e torres de iluminação (B2B).
 
 Intenções:
-- conhecimento: políticas de locação, documentos, entrega/retirada, suporte, normas (NR-35, NR-18), treinamentos, FAQ, institucional
+- conhecimento: políticas de locação e de venda, documentos, entrega/retirada, suporte, normas (NR-35, NR-18), treinamentos, FAQ, institucional
 - tecnico: especificações, comparação de modelos, qual equipamento usar
-- comercial: disponibilidade, preço/orçamento, prazos de entrega para um caso concreto, seminovos à venda
+- comercial: disponibilidade, preço/orçamento, prazos de entrega para um caso concreto, compra de máquina nova ou
+  seminova, alugar ou comprar
 - atendimento_humano: pedir vendedor/consultor, querer fechar, negociar, ser contatado
 - contratos: contratos do próprio usuário
 - gestao: vendas, metas, ranking, ocupação de frota, fila de leads, oportunidades (equipe interna)
@@ -67,9 +68,11 @@ def heuristica(pergunta: str) -> Intencao:
         return "atendimento_humano"
     if re.search(r"meus contratos|meu contrato", p):
         return "contratos"
+    if re.search(r"garantia|quantas vezes|formas? de pagamento|juros", p):
+        return "conhecimento"
     if re.search(r"meta|ranking|ocupa[cç][aã]o|fila|vendas|faturamento|ociosa|carteira|vencem|leads", p):
         return "gestao"
-    if re.search(r"pre[cç]o|or[cç]amento|quanto (custa|fica|sai)|dispon[ií]v|estoque|seminov|usad", p):
+    if re.search(r"pre[cç]o|or[cç]amento|quanto (custa|fica|sai)|dispon[ií]v|estoque|seminov|usad|\bcomprar?\b|à venda|parcel|financi", p):
         return "comercial"
     if re.search(r"altura|alcance|tesoura|lan[cç]a|mastro|manipulador|capacidade|el[eé]trica|diesel|produto|"
                  r"portf|cat[aá]logo|equipamento|m[aá]quina|plataforma|torre|\b(te|td|la|lt|mt|mv|tis)-?\d|"
@@ -87,6 +90,8 @@ def classificar(llm: LLM, pergunta: str, historico: list[dict]) -> Classificacao
         if not c.pergunta_autonoma.strip():
             c.pergunta_autonoma = pergunta
         return c
+    except NotImplementedError:  # modo demonstração
+        return Classificacao(intencao=heuristica(pergunta), pergunta_autonoma=pergunta)
     except Exception:  # noqa: BLE001 - classificação degrada para heurística, nunca derruba o chat
         log.exception("classificacao_falhou")
         return Classificacao(intencao=heuristica(pergunta), pergunta_autonoma=pergunta)

@@ -58,7 +58,8 @@ function Catalogo({ d }: { d: any }) {
               <b>{e.sku}</b>
               <span>{e.nome.replace(` ${e.sku}`, "")}</span>
               <small>{[`${num(e.altura_trabalho_m)} m`, carga(e), e.energia].filter(Boolean).join(", ")}</small>
-              <small className="vitrine-preco">{brl(e.mensal)}/mês</small>
+              <small className="vitrine-preco">Alugar: {brl(e.mensal)}/mês</small>
+              <small className="vitrine-preco">Comprar: {brl(e.preco_novo)}</small>
             </button>
           </li>
         ))}
@@ -137,6 +138,80 @@ function Orcamento({ d }: { d: any }) {
   );
 }
 
+function Compra({ d }: { d: any }) {
+  return (
+    <div className="art orc">
+      <h5>
+        Compra estimada: {d.modelo}, {d.condicao}
+      </h5>
+      <dl>
+        <dt>{d.quantidade > 1 ? `${d.quantidade} máquinas` : "Máquina"}</dt>
+        <dd>{brl(d.subtotal)}</dd>
+        {d.desconto > 0 && (
+          <>
+            <dt>Desconto ({num(d.desconto_pct)}%)</dt>
+            <dd>−{brl(d.desconto)}</dd>
+          </>
+        )}
+        <dt>Frete de entrega</dt>
+        <dd>{brl(d.frete_entrega)}</dd>
+        {d.prazo && (
+          <>
+            <dt>Prazo</dt>
+            <dd>{d.prazo}</dd>
+          </>
+        )}
+        {d.unidades?.map((u: any, i: number) => (
+          <div key={i} className="orc-linha">
+            <dt>
+              {u.ano}, {u.horimetro} h
+            </dt>
+            <dd>
+              {u.filial_cidade}, {brl(u.preco_venda)}
+            </dd>
+          </div>
+        ))}
+        {d.parcelas && (
+          <>
+            <dt>Financiado</dt>
+            <dd>
+              {d.parcelas} × {brl(d.valor_parcela)} ({num(d.juros_mes_pct, 2)}% ao mês)
+            </dd>
+          </>
+        )}
+      </dl>
+      <div className="orc-total">
+        <span>{d.parcelas ? "Valor a financiar" : "Total à vista"}</span>
+        <strong>{brl(d.total_estimado)}</strong>
+      </div>
+      <p className="nota">{d.observacao}</p>
+    </div>
+  );
+}
+
+function AlugarOuComprar({ d }: { d: any }) {
+  return (
+    <div className="art orc">
+      <h5>
+        {d.modelo} por {d.meses} {d.meses === 1 ? "mês" : "meses"}
+      </h5>
+      <dl>
+        <dt>Alugar</dt>
+        <dd>{brl(d.custo_aluguel)}</dd>
+        <dt>Comprar, já descontada a revenda</dt>
+        <dd>{brl(d.custo_compra_liquido)}</dd>
+        <dt>Preço da máquina nova</dt>
+        <dd>{brl(d.preco_compra)}</dd>
+      </dl>
+      <div className="orc-total">
+        <span>Compensa {d.recomendacao}, economia de</span>
+        <strong>{brl(d.diferenca)}</strong>
+      </div>
+      <p className="nota">{d.premissas}</p>
+    </div>
+  );
+}
+
 function Disponibilidade({ d }: { d: any }) {
   const max = Math.max(1, ...d.filiais.map((f: any) => f.disponiveis));
   return (
@@ -173,7 +248,8 @@ function Comparativo({ d }: { d: any }) {
     ["Largura", (m) => `${num(m.largura_m, 2)} m`],
     ["Energia", (m) => m.energia],
     ["Terreno", (m) => m.respostas_rapidas?.terreno ?? m.terreno],
-    ["Mensal", (m) => brl(m.mensal)],
+    ["Aluguel mensal", (m) => brl(m.mensal)],
+    ["Compra, nova", (m) => brl(m.preco_novo)],
   ];
   return (
     <div className="art art-scroll">
@@ -218,7 +294,11 @@ function Detalhe({ d }: { d: any }) {
           </h5>
           <p className="nota">{m.descricao}</p>
           <p className="detalhe-precos">
-            Diária {brl(m.diaria)}, semanal {brl(m.semanal)}, mensal {brl(m.mensal)}
+            Aluguel: diária {brl(m.diaria)}, semanal {brl(m.semanal)}, mensal {brl(m.mensal)}
+            <br />
+            Compra: nova {brl(m.preco_novo)}
+            {m.novas_em_estoque > 0 ? `, ${m.novas_em_estoque} em estoque` : ", sob encomenda"}
+            {m.seminovas_a_venda > 0 && `; ${m.seminovas_a_venda} seminova(s) à venda`}
           </p>
         </div>
       </div>
@@ -324,6 +404,10 @@ export function Artefatos({ itens }: { itens: Artefato[] }) {
             return <Recomendacao key={i} d={d} />;
           case "simular_orcamento":
             return <Orcamento key={i} d={d} />;
+          case "simular_compra":
+            return <Compra key={i} d={d} />;
+          case "alugar_ou_comprar":
+            return <AlugarOuComprar key={i} d={d} />;
           case "consultar_disponibilidade":
             return d.filiais?.length ? <Disponibilidade key={i} d={d} /> : null;
           case "comparar_equipamentos":

@@ -16,6 +16,8 @@ models:
         tests: [not_null, nao_negativo]
       - name: mensal
         tests: [not_null, nao_negativo]
+      - name: preco_novo
+        tests: [not_null, nao_negativo]
       - name: altura_trabalho_m
         tests:
           - entre: {minimo: 0, maximo: 60}
@@ -55,6 +57,9 @@ models:
         tests: [unique, not_null]
       - name: valor_total
         tests: [nao_negativo]
+      - name: tipo
+        tests:
+          - accepted_values: {values: [locacao, venda_nova, venda_seminovo, treinamento]}
       - name: status
         tests:
           - accepted_values: {values: [proposta, ativo, encerrado, cancelado, perdido]}
@@ -74,6 +79,14 @@ models:
 
   - name: fct_desempenho_vendedor
   - name: fct_renovacoes
+  - name: fct_estoque_novos
+    columns:
+      - name: sku
+        tests:
+          - relationships: {to: ref('dim_modelo'), field: sku}
+      - name: quantidade
+        tests: [not_null, nao_negativo]
+
   - name: fct_seminovos
     columns:
       - name: preco_venda

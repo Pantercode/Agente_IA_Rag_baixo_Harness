@@ -8,6 +8,12 @@ tipo: faq
 ### Vocês alugam para pessoa física?
 Não. A locação é exclusiva para pessoas jurídicas com CNPJ ativo. A compra de seminovos pode ser avaliada para pessoa física diretamente com a filial.
 
+### Vocês vendem máquinas?
+Sim. Vendemos máquinas novas de todos os modelos do catálogo e seminovas revisadas da nossa frota. O assistente simula o valor à vista ou parcelado.
+
+### Vale mais a pena alugar ou comprar?
+Depende do tempo de uso. Para obras e trabalhos pontuais, alugar costuma sair mais barato e já inclui manutenção. Para uso contínuo por cerca de dois anos ou mais, a compra tende a compensar. O assistente compara os dois custos para o seu caso.
+
 ### Preciso de operador próprio?
 Sim. A Altivo não fornece operador. O operador do cliente precisa ter treinamento válido (NR-35 e PEMT para plataformas; curso específico para manipuladores). Se a equipe ainda não tem, oferecemos os cursos.
 

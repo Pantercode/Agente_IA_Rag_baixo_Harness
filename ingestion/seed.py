@@ -12,19 +12,18 @@ import random
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
-import psycopg
 from faker import Faker
 
-from core.config import settings
+from core.db import Banco
 from core.logging import get_logger
 from domain.tarifas import Tarifa, desconto_percentual, melhor_composicao
-from ingestion.catalogo import AFINIDADE, CATEGORIAS, FILIAIS, MODELOS, SEGMENTOS, TREINAMENTOS, tarifas
+from ingestion.catalogo import AFINIDADE, CATEGORIAS, FILIAIS, MODELOS, SEGMENTOS, TREINAMENTOS, preco_novo, tarifas
 
 log = get_logger(__name__)
 
 TABELAS = [
     "app.itens_contrato", "app.contratos", "app.leads", "app.clientes", "app.vendedores",
-    "app.frota", "app.modelos", "app.filiais", "app.treinamentos",
+    "app.frota", "app.estoque_novos", "app.modelos", "app.filiais", "app.treinamentos",
 ]
 
 PESO_CATEGORIA_FROTA = {
@@ -69,9 +68,9 @@ def gerar(seed: int = 42, hoje: date | None = None) -> dict[str, list[tuple]]:
         (sku, nome, cat, energia, at, ap, alc, cap, larg, comp, peso, uso, terreno, nmp, x4,
          mensal, aplic, desc) = m
         d, s, me = tarifas(mensal)
-        modelos.append({"id": i, "sku": sku, "categoria": cat, "tarifa": Tarifa(d, s, me), "peso": peso})
+        modelos.append({"id": i, "sku": sku, "categoria": cat, "tarifa": Tarifa(d, s, me), "peso": peso, "preco_novo": preco_novo(mensal)})
         dados["modelos"].append((i, sku, nome, cat, energia, at, ap, alc, cap, larg, comp, peso, uso,
-                                 terreno, nmp, x4, d, s, me, desc, aplic))
+                                 terreno, nmp, x4, d, s, me, preco_novo(mensal), desc, aplic))
     for i, t in enumerate(TREINAMENTOS, start=1):
         dados["treinamentos"].append((i, *t))
 
@@ -87,6 +86,12 @@ def gerar(seed: int = 42, hoje: date | None = None) -> dict[str, list[tuple]]:
                 frota.append({"id": fid, "modelo_id": m["id"], "filial_id": f["id"], "ano": ano,
                               "horimetro": (hoje.year - ano) * rng.randint(250, 700),
                               "ocupado_ate": None})
+    # Máquinas novas a pronta entrega: filiais maiores e modelos mais leves têm mais estoque.
+    for f in filiais:
+        for m in modelos:
+            qtd = _poisson(rng, f["peso"] * (0.3 if m["peso"] > 10000 else 0.9))
+            if qtd:
+                dados["estoque_novos"].append((m["id"], f["id"], qtd))
     por_filial_modelo: dict[tuple[int, int], list[dict]] = defaultdict(list)
     for u in frota:
         por_filial_modelo[(u["filial_id"], u["modelo_id"])].append(u)
@@ -162,7 +167,7 @@ def gerar(seed: int = 42, hoje: date | None = None) -> dict[str, list[tuple]]:
                 continue
 
             contrato_id += 1
-            tipo = rng.choices(["locacao", "treinamento", "venda_seminovo"], weights=[86, 9, 5])[0]
+            tipo = rng.choices(["locacao", "treinamento", "venda_seminovo", "venda_nova"], weights=[82, 9, 5, 4])[0]
             itens = []
             if tipo == "locacao":
                 dias_loc = rng.choice([3, 5, 7, 10, 15, 20, 30, 30, 45, 60, 90, 120, 180])
@@ -180,6 +185,10 @@ def gerar(seed: int = 42, hoje: date | None = None) -> dict[str, list[tuple]]:
                 fim = dia
                 t = rng.choice(TREINAMENTOS)
                 itens.append((None, rng.randint(3, 20), "unico", t[4], t[1]))
+            elif tipo == "venda_nova":
+                fim = dia
+                m = rng.choice([x for x in modelos if x["preco_novo"] <= 150000])
+                itens.append((m, 1, "unico", round(m["preco_novo"] * rng.uniform(0.93, 1.0), 2)))
             else:
                 fim = dia
                 m = rng.choice(modelos)
@@ -237,43 +246,41 @@ def gerar(seed: int = 42, hoje: date | None = None) -> dict[str, list[tuple]]:
 
 
 INSERTS = {
-    "filiais": "INSERT INTO app.filiais (id, codigo, nome, cidade, uf, regiao, telefone, email, ufs_atendidas) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+    "filiais": "INSERT INTO app.filiais (id, codigo, nome, cidade, uf, regiao, telefone, email, ufs_atendidas) VALUES (?,?,?,?,?,?,?,?,?)",
     "modelos": """INSERT INTO app.modelos (id, sku, nome, categoria, energia, altura_trabalho_m, altura_plataforma_m,
                   alcance_horizontal_m, capacidade_kg, largura_m, comprimento_m, peso_kg, uso, terreno, nao_marca_piso,
-                  tracao_4x4, diaria, semanal, mensal, descricao, aplicacoes)
-                  VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-    "treinamentos": "INSERT INTO app.treinamentos (id, codigo, nome, carga_horaria_h, validade_meses, preco_por_aluno, pre_requisito, descricao) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-    "frota": "INSERT INTO app.frota (id, numero_serie, modelo_id, filial_id, ano, horimetro, status, preco_venda) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                  tracao_4x4, diaria, semanal, mensal, preco_novo, descricao, aplicacoes)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+    "treinamentos": "INSERT INTO app.treinamentos (id, codigo, nome, carga_horaria_h, validade_meses, preco_por_aluno, pre_requisito, descricao) VALUES (?,?,?,?,?,?,?,?)",
+    "frota": "INSERT INTO app.frota (id, numero_serie, modelo_id, filial_id, ano, horimetro, status, preco_venda) VALUES (?,?,?,?,?,?,?,?)",
+    "estoque_novos": "INSERT INTO app.estoque_novos (modelo_id, filial_id, quantidade) VALUES (?,?,?)",
     "vendedores": """INSERT INTO app.vendedores (id, nome, email, telefone, filial_id, ufs, segmentos, especialidades,
-                     nivel, capacidade_dia, meta_mensal, ativo) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                     nivel, capacidade_dia, meta_mensal, ativo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
     "clientes": """INSERT INTO app.clientes (id, razao_social, cnpj, segmento, porte, cidade, uf, contato_nome,
-                   contato_email, vendedor_id, criado_em) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   contato_email, vendedor_id, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
     "leads": """INSERT INTO app.leads (id, cliente_id, vendedor_id, origem, segmento, uf, categoria, valor_estimado,
-                status, criado_em, primeiro_contato_em, fechado_em) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                status, criado_em, primeiro_contato_em, fechado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
     "contratos": """INSERT INTO app.contratos (id, cliente_id, vendedor_id, filial_id, tipo, status, inicio, fim,
-                    valor_total, criado_em) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    valor_total, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?)""",
     "itens_contrato": """INSERT INTO app.itens_contrato (id, contrato_id, modelo_id, frota_id, descricao, quantidade,
-                         periodo, valor_unitario) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                         periodo, valor_unitario) VALUES (?,?,?,?,?,?,?,?)""",
 }
-ORDEM = ["filiais", "modelos", "treinamentos", "frota", "vendedores", "clientes", "leads", "contratos", "itens_contrato"]
+ORDEM = ["filiais", "modelos", "treinamentos", "frota", "estoque_novos", "vendedores", "clientes", "leads", "contratos", "itens_contrato"]
 
 
-def carregar(seed: int = 42, reset: bool = True) -> dict[str, int]:
-    with psycopg.connect(settings.database_url) as conn:
-        if not reset and conn.execute("SELECT count(*) FROM app.modelos").fetchone()[0]:
+def carregar(db: Banco, seed: int = 42, reset: bool = True) -> dict[str, int]:
+    with db.connection(escrita=True) as conn:
+        if not reset and conn.execute("SELECT count(*) AS n FROM app.modelos").fetchone()["n"]:
             log.info("seed_ignorado_ja_existe")
             return {}
-        dados = gerar(seed)
-        with conn.transaction():
-            conn.execute(f"TRUNCATE {', '.join(TABELAS)} RESTART IDENTITY CASCADE")
-            with conn.cursor() as cur:
-                for nome in ORDEM:
-                    cur.executemany(INSERTS[nome], dados[nome])
-                for tabela in ORDEM:
-                    cur.execute(
-                        f"SELECT setval(pg_get_serial_sequence('app.{tabela}', 'id'), "
-                        f"COALESCE((SELECT max(id) FROM app.{tabela}), 1))"
-                    )
-        contagem = {k: len(v) for k, v in dados.items()}
-        log.info("seed_ok", **contagem)
-        return contagem
+    dados = gerar(seed)
+    with db.connection(escrita=True) as conn:
+        for tabela in TABELAS:
+            conn.execute(f"DELETE FROM {tabela}")
+    # Transação separada: no DuckDB, recriar uma chave apagada na mesma transação viola a unicidade.
+    with db.connection(escrita=True) as conn:
+        for nome in ORDEM:
+            conn.inserir(INSERTS[nome], dados[nome])
+    contagem = {k: len(v) for k, v in dados.items()}
+    log.info("seed_ok", **contagem)
+    return contagem

@@ -1,6 +1,6 @@
 # ingestion/
 
-Carga de dados. Dois trabalhos independentes:
+Carga de dados. `python -m db.preparar` já chama os dois; pare a API antes de rodar:
 
 ```bash
 python -m ingestion seed     # recria os dados sintéticos do schema app
@@ -17,6 +17,7 @@ python -m ingestion all      # os dois
 - frota distribuída por filial, com peso por categoria e tamanho da filial;
 - vendedores com nível, especialidade e taxa de conversão própria;
 - 450 clientes, 70% com vendedor de carteira;
+- estoque de máquinas novas por filial;
 - 18 meses de leads e contratos com sazonalidade (dezembro e janeiro fracos, agosto forte);
 - status da frota derivado dos contratos ativos. Uma unidade "locada" sempre tem contrato ativo, e o dbt testa isso.
 

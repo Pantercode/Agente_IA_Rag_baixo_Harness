@@ -8,11 +8,11 @@ Um mapa para quem está estudando. Cada item diz o que é, por que importa e ond
 
 **Cabeçalho contextual no chunk.** Um trecho como "até 48 horas" não diz nada sozinho. Prefixar `[Política de Locação > Cancelamento]` melhora o embedding e deixa a citação legível. → `chunk_document()` em `ingestion/chunking.py`
 
-**Busca híbrida.** Embedding acerta sinônimo e paráfrase. Full-text acerta código de produto, número e termo exato ("TE-10", "NR-35", "S10"). Uma cobre o ponto cego da outra. → `agent/retrieval.py`
+**Busca híbrida.** Embedding acerta sinônimo e paráfrase. A busca por termos acerta código de produto, número e termo exato ("TE-10", "NR-35", "S10"). Uma cobre o ponto cego da outra. → `agent/retrieval.py`
 
 **Reciprocal Rank Fusion.** As duas buscas produzem notas em escalas diferentes, então somar nota não faz sentido. O RRF usa só a posição: `1/(k + posição)`. Documento bem colocado nas duas listas sobe. → `rrf_fuse()` em `agent/retrieval.py`
 
-**tsquery com OR.** `websearch_to_tsquery` usa AND entre as palavras, e pergunta em linguagem natural quase nunca bate com todas. Aqui a consulta usa OR e deixa o ranking ordenar. → `to_tsquery_or()` em `core/text.py`
+**BM25 com radicais.** Pergunta em linguagem natural quase nunca contém todas as palavras do texto. Cada termo que aparece soma pontos, e termo raro vale mais. As palavras são reduzidas ao radical, então "locações" encontra "locação". → `bm25()` em `core/text.py`
 
 **Reranking com cross-encoder.** Embedding compara vetores calculados separadamente. O cross-encoder lê pergunta e trecho juntos, é mais preciso e mais lento, então roda só sobre os 20 candidatos. Está desligado por padrão. → `RERANKER_MODEL`, `agent/retrieval.py`
 
@@ -48,7 +48,7 @@ Um mapa para quem está estudando. Cada item diz o que é, por que importa e ond
 
 **Humano no circuito.** O agente não fecha negócio. Ele qualifica, resume e entrega para uma pessoa, com prioridade e prazo. → `agent/handoff.py`
 
-**Fila com concorrência segura.** Duas conversas podem pedir vendedor no mesmo milissegundo. Um advisory lock transacional garante que a contagem de vagas e a atribuição aconteçam juntas. → `agent/fila.py`
+**Fila com concorrência segura.** Duas conversas podem pedir vendedor no mesmo milissegundo. As transações de escrita rodam uma por vez, e a trava é obtida antes de a transação começar, para que ela já veja o que a anterior gravou. → `core/db.py`, `agent/fila.py`
 
 ## Cache
 
@@ -56,7 +56,7 @@ Um mapa para quem está estudando. Cada item diz o que é, por que importa e ond
 
 **O que não pode ir para o cache.** Preço, disponibilidade e dados do usuário mudam ou são pessoais. Só entra resposta de intenção estática, com fonte da base, sem erro de ferramenta, para usuário não logado. → `_cacheavel()` e `n_salvar()` em `agent/graph.py`
 
-**Expiração.** Coluna `expira_em` filtrada na consulta e limpeza periódica com pg_cron. → `db/migrations/006_cron.sql`
+**Expiração.** Coluna `expira_em` filtrada na consulta; as entradas vencidas são apagadas quando uma nova é gravada. → `agent/cache.py`
 
 ## Segurança
 
@@ -68,7 +68,7 @@ Um mapa para quem está estudando. Cada item diz o que é, por que importa e ond
 
 **Sem SQL gerado pelo modelo.** Todas as consultas são fixas e parametrizadas. → `agent/tools.py`
 
-**Menor privilégio no banco.** O papel do agente não lê o schema `app`. Mesmo um bug numa ferramenta não expõe CNPJ ou e-mail de cliente. → `db/migrations/005_permissoes.sql`
+**Agente longe dos dados brutos.** Nenhuma consulta do agente ou da API toca o schema `app`, onde ficam CNPJ e e-mail. O DuckDB não tem papéis por usuário, então quem garante é um teste, e não o banco: é uma proteção mais fraca que um GRANT. → `tests/test_seguranca.py`
 
 **Minimização de dados.** `dim_cliente` não tem CNPJ nem contato. → `dbt/models/marts/dim_cliente.sql`
 

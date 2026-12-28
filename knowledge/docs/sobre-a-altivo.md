@@ -9,7 +9,7 @@ tipo: institucional
 
 ## Quem somos
 
-A Altivo Locações aluga plataformas elevatórias, manipuladores telescópicos e torres de iluminação solar para empresas de construção civil, indústria, manutenção predial, eventos, agronegócio, mineração e energia. Também vende equipamentos seminovos revisados e oferece treinamentos de operação segura.
+A Altivo Locações aluga e vende plataformas elevatórias, manipuladores telescópicos e torres de iluminação solar para empresas de construção civil, indústria, manutenção predial, eventos, agronegócio, mineração e energia. A venda inclui máquinas novas e seminovas revisadas. A empresa também oferece treinamentos de operação segura.
 
 ## Presença
 

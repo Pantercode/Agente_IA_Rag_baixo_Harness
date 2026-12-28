@@ -35,7 +35,7 @@ log = get_logger(__name__)
 ARTEFATOS_VISUAIS = frozenset({
     "recomendar_equipamento", "simular_orcamento", "consultar_disponibilidade",
     "comparar_equipamentos", "detalhar_equipamento", "encaminhar_para_vendedor",
-    "listar_seminovos", "ocupacao_frota", "painel_vendas", "buscar_equipamentos",
+    "simular_compra", "alugar_ou_comprar", "listar_seminovos", "ocupacao_frota", "painel_vendas", "buscar_equipamentos",
 })
 
 

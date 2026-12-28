@@ -35,7 +35,7 @@ select
     u.manutencao,
     u.reservados,
     case when u.total_locacao > 0
-         then round(100.0 * u.locados / u.total_locacao, 1)::float else 0 end as utilizacao_pct,
+         then round(100.0 * u.locados / u.total_locacao, 1)::double else 0 end as utilizacao_pct,
     l.proxima_liberacao
 from unidades u
 join {{ ref('stg_modelos') }} m using (modelo_id)

@@ -17,10 +17,10 @@ Sem header `Authorization`, a requisição é tratada como visitante. Com token 
 
 O login de demonstração (`/api/auth/demo`) só existe com `DEMO_MODE=true`. Em produção, troque por OIDC: o resto do código só depende de `Sessao(papel, usuario_id)`.
 
-## Rodar fora do Docker
+## Rodar
 
 ```bash
 uvicorn backend.main:app --reload
 ```
 
-Precisa de `DATABASE_URL` e `AGENT_DATABASE_URL` apontando para um Postgres com as migrations aplicadas.
+Precisa do banco gerado por `python -m db.preparar`.

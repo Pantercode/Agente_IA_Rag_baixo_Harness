@@ -9,7 +9,7 @@ select
     coalesce(m.categoria, 'treinamento') as categoria,
     count(distinct c.contrato_id) as contratos,
     sum(i.quantidade) as unidades,
-    round(sum(i.valor_item)::numeric, 2)::float as receita
+    round(sum(i.valor_item)::numeric, 2)::double as receita
 from {{ ref('stg_contratos') }} c
 join {{ ref('stg_itens_contrato') }} i using (contrato_id)
 left join {{ ref('stg_modelos') }} m using (modelo_id)

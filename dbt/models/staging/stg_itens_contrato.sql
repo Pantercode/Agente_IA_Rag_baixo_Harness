@@ -6,6 +6,6 @@ select
     descricao,
     quantidade,
     periodo,
-    valor_unitario::float as valor_unitario,
-    (valor_unitario * quantidade)::float as valor_item
+    valor_unitario::double as valor_unitario,
+    (valor_unitario * quantidade)::double as valor_item
 from {{ source('app', 'itens_contrato') }}

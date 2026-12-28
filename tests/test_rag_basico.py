@@ -1,6 +1,6 @@
 from agent.retrieval import rrf_fuse
 from core.llm import HashEmbedder
-from core.text import normalize, to_tsquery_or
+from core.text import bm25, normalize, parecido, radicais
 from ingestion.chunking import chunk_document, parse_front_matter, split_sections
 
 
@@ -14,10 +14,16 @@ def test_rrf_lista_vazia():
     assert rrf_fuse([[], []]) == []
 
 
-def test_tsquery_segura():
-    q = to_tsquery_or("Qual o horário?'; DROP TABLE x; --")
-    assert q is not None and all(c.isalnum() or c in " |" for c in q)
-    assert "horario" in q and "qual" not in q
+def test_bm25_ignora_acento_plural_e_stopword():
+    docs = {1: radicais("Política de locação de máquinas"), 2: radicais("Curso de resgate em altura")}
+    assert bm25(radicais("quais as LOCAÇÕES de maquina?"), docs) == [1]
+    assert bm25(radicais("qual o de?"), docs) == []
+
+
+def test_busca_tolera_erro_de_digitacao():
+    nome = "te-10 tesoura eletrica te-10 tesoura eletrica"
+    assert parecido("te-10", nome) and parecido("tesora eletrica", nome)
+    assert not parecido("manipulador", nome)
 
 
 def test_normalize():

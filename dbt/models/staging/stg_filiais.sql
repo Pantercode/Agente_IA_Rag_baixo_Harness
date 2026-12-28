@@ -7,5 +7,5 @@ select
     regiao,
     telefone,
     email,
-    ufs_atendidas::text[] as ufs_atendidas
+    ufs_atendidas as ufs_atendidas
 from {{ source('app', 'filiais') }}

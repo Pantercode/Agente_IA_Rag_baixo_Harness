@@ -3,9 +3,9 @@
 Infra compartilhada por todos os outros pacotes.
 
 - `config.py`: todas as configurações, lidas do ambiente ou do `.env` (pydantic-settings). Se precisar de um número mágico novo, ele entra aqui.
-- `db.py`: dois pools de conexão. `owner_pool` usa o dono do banco (seed, escrita do app). `agent_pool` usa o papel restrito do agente. Os dois registram o tipo `vector` do pgvector.
+- `db.py`: acesso ao DuckDB. `banco().connection()` abre uma transação de leitura; `connection(escrita=True)` serializa com as outras escritas. Em disco somente leitura (Vercel), trabalha numa cópia em `/tmp`.
 - `llm.py`: interface neutra de LLM e embeddings (`Msg`, `ToolSpec`, `LLMResult`). Tem a implementação do Gemini (com retry em 429/5xx e preservação das thought signatures no function calling) e dois fakes: `HashEmbedder` (embedding determinístico por hashing de palavras) e `ScriptedLLM` (devolve respostas programadas).
-- `text.py`: normalização sem acento, palavras-chave sem stopwords e montagem segura de `tsquery`.
+- `text.py`: normalização sem acento, palavras-chave sem stopwords, radicais, BM25 e busca tolerante a erro de digitação.
 - `logging.py`: structlog em JSON.
 
 ## Trocar de provedor

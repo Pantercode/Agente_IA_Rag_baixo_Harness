@@ -24,6 +24,9 @@ ALTURA = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:m\b|metros)")
 TELEFONE = re.compile(r"\(?\d{2}\)?\s?9?\d{4}-?\d{4}")
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", re.I)
 
+COMPRA = r"\b(compr\w+|a venda|parcel\w+|financi\w+)\b"
+POLITICA = r"garantia|quantas vezes|forma\w* de pagamento|juros|vale (mais )?a pena|desconto"
+
 CIDADES_UF = {
     "sao paulo": "SP", "campinas": "SP", "santos": "SP", "rio de janeiro": "RJ", "niteroi": "RJ", "vitoria": "ES",
     "belo horizonte": "MG", "contagem": "MG", "minas": "MG", "curitiba": "PR", "parana": "PR",
@@ -135,9 +138,28 @@ class DemoLLM:
                 args["sku_interesse"] = cods_hist[0]
             if dias_hist:
                 args["dias"] = dias_hist
+            if re.search(COMPRA, normalize(historico + " " + texto)):
+                args["modalidade"] = "compra"
+            if (qtd := max(extrair_quantidade(texto), extrair_quantidade(historico))) > 1:
+                args["quantidade"] = qtd
             if re.search(r"urgente|amanh|hoje|essa semana|esta semana", normalize(historico + " " + texto)):
                 args["prazo_inicio_dias"] = 3
             return FunctionCall("registrar_lead", args)
+
+        # Regras de venda e locação (sem modelo citado) estão na base de conhecimento.
+        if not cods and re.search(POLITICA, n) and pode("buscar_conhecimento"):
+            return FunctionCall("buscar_conhecimento", {"pergunta": texto[:300]})
+
+        # Alugar ou comprar / compra
+        quer_comprar = bool(re.search(COMPRA, n))
+        if cods and quer_comprar and re.search(r"alug|loca[cr]", n):
+            return FunctionCall("alugar_ou_comprar", {"sku": cods[0], "meses": max(1, min(60, (dias or 360) // 30))})
+        if cods and quer_comprar:
+            args = {"sku": cods[0], "uf": uf or "SP", "quantidade": min(20, extrair_quantidade(texto)),
+                    "condicao": "seminova" if re.search(r"seminov|usad", n) else "nova"}
+            if m := re.search(r"(\d{1,2})\s*(?:x\b|vezes|parcelas)", n):
+                args["parcelas"] = max(2, min(48, int(m.group(1))))
+            return FunctionCall("simular_compra", args)
 
         # Produto específico
         if len(cods) >= 2:
@@ -227,7 +249,8 @@ class DemoLLM:
                     f"- Uso em ambiente fechado: {rr.get('uso_em_ambiente_fechado', '-')}\n"
                     f"- Terreno: {rr.get('terreno', '-')}\n"
                     f"- Treinamento: {rr.get('treinamento_exigido', '-')}\n\n"
-                    f"Diária {_brl(m['diaria'])}, semanal {_brl(m['semanal'])}, mensal {_brl(m['mensal'])}.")
+                    f"Diária {_brl(m['diaria'])}, semanal {_brl(m['semanal'])}, mensal {_brl(m['mensal'])}. "
+                    f"Para comprar nova: {_brl(m['preco_novo'])}.")
         if nome == "comparar_equipamentos":
             dz = d.get("destaques", {})
             return (f"Comparativo abaixo. Mais alto: **{dz.get('mais_alto')}**. Maior alcance: "
@@ -250,6 +273,18 @@ class DemoLLM:
         if nome == "simular_orcamento":
             return (f"Estimativa para {d['quantidade']}x {d['modelo']} por {d['dias_solicitados']} dias "
                     f"({d['composicao']}): **{_brl(d['total_estimado'])}**, com frete. Valor confirmado pelo consultor.")
+        if nome == "simular_compra":
+            txt = (f"Compra de {d['quantidade']}x {d['modelo']}, {d['condicao']}, {d['pagamento']}: "
+                   f"**{_brl(d['total_estimado'])}** com entrega.")
+            if d.get("parcelas"):
+                txt += f" São {d['parcelas']} parcelas de **{_brl(d['valor_parcela'])}**."
+            if d.get("prazo"):
+                txt += f" Prazo: {d['prazo']}."
+            return txt + " É uma estimativa; o consultor confirma."
+        if nome == "alugar_ou_comprar":
+            return (f"Para usar a {d['modelo']} por {d['meses']} meses, compensa **{d['recomendacao']}**. "
+                    f"Alugar custa {_brl(d['custo_aluguel'])}; comprar custa {_brl(d['custo_compra_liquido'])}, já "
+                    f"descontando a revenda. Diferença de {_brl(d['diferenca'])}.\n\n{d['premissas']}")
         if nome == "consultar_disponibilidade":
             fs = d.get("filiais") or []
             if not fs:
@@ -321,9 +356,9 @@ class DemoLLM:
         call = self._decidir(texto, nomes, " ".join(textos[:-1]))
         if call and call.name in nomes:
             return LLMResult(text="", calls=[call], model="demo")
-        return LLMResult(text="Posso ajudar com equipamentos, orçamento, disponibilidade e políticas de locação."
+        return LLMResult(text="Posso ajudar com aluguel e compra de equipamentos, orçamento, disponibilidade e políticas."
                          + AVISO, model="demo")
 
     def structured(self, prompt, schema, *, system=None, model=None):
         # Força o classificador a usar a heurística de regex (agent/classifier.py).
-        raise RuntimeError("modo demonstração: classificação por heurística")
+        raise NotImplementedError("modo demonstração: classificação por heurística")
