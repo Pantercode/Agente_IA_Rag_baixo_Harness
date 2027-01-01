@@ -1,7 +1,7 @@
 # Imagem única para rodar localmente: compila o frontend, gera o banco DuckDB e serve tudo
 # pela FastAPI. A produção roda na Vercel (vercel.json) e não usa este arquivo.
 
-FROM node:20-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
